@@ -1,108 +1,196 @@
 extends "res://src/mesh_kit.gd"
 
-const WHITE = "fffae5"
-const INK = "243344"
+const ATLAS = preload("res://art/labels.png")
+const CASE = preload("res://art/props/cardboard_box_01.glb")
+const Catalog = preload("res://src/catalog.gd")
+const WHITE = "f3efdf"
+const METAL = "b9c3c6"
+const DARK = "232932"
 const FACE = Vector3(PI/2,0,0)
+const PAINT = ["d9a442","1c574b","172c47","852923","c37621","402621","321a15","256047","e8782c","96b6cb","ede7d6","6a2c44","224580","a8cdce","e9b9af","8871ae","327772","e9eee9","306769","bc5f42","ecdebd","395564","efca95","343e45","b45629","336386","a97249","ebba3f","af2637","397d73"]
 var meshes := {}
+var print_mat := StandardMaterial3D.new()
+var label:Vector4
+var arc := false
+var tag_x := 0.0
+
+static func icon(index:int) -> AtlasTexture:
+	var tex := AtlasTexture.new()
+	tex.atlas = ATLAS
+	tex.region = Rect2(index%6*360+3,floori(index/6.0)*480+3,354,474)
+	return tex
 
 func build(goods:Dictionary):
-	for key in goods:
-		_product(goods[key])
-		meshes[key] = bake()
+	print_mat.albedo_texture = ATLAS
+	print_mat.roughness = 0.51
+	print_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	material.roughness = 0.43
+	for i in Catalog.ITEMS.size():
+		var sku:String = Catalog.ITEMS[i][0]
+		arc = false
+		tag_x = 0
+		_make(i,goods[sku].shape,PAINT[i])
+		var mesh := bake()
+		_print(mesh,i)
+		meshes[sku] = mesh
 	_crate()
-	meshes.crate = bake()
 
-func _badge(y:float,z:float,ink:String):
-	cyl(Vector3(0,y,z),0.137,0.008,WHITE,FACE)
-	cyl(Vector3(0,y,z+0.006),0.093,0.008,ink,FACE)
-	box(Vector3(0,y,z+0.013),Vector3(0.055,0.024,0.008),WHITE,Vector3(0,0,0.4))
+# Follow the exact polygon facets of round bottles. The inset avoids atlas bleeding.
+func _print(mesh:ArrayMesh,i:int):
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	var vs := PackedVector3Array()
+	var ns := PackedVector3Array()
+	var uv := PackedVector2Array()
+	var idx := PackedInt32Array()
+	var count := 8 if arc else 1
+	for j in count+1:
+		var u := float(j)/count
+		var angle := (u-0.5)*PI*2/3
+		var normal := Vector3(sin(angle),0,cos(angle)) if arc else Vector3.BACK
+		var p := normal*(label.z+0.0016) if arc else Vector3((u-0.5)*label.w,0,label.z+0.0015)
+		for t in 2:
+			vs.append(p+Vector3(tag_x,label.x+t*label.y,0))
+			ns.append(normal)
+			uv.append(Vector2((i%6+0.012+u*0.976)/6.0,(floorf(i/6.0)+0.011+(1-t)*0.978)/5.0))
+		if j<count:
+			var a := j*2
+			idx.append_array(PackedInt32Array([a,a+1,a+2,a+2,a+1,a+3]))
+	arrays[Mesh.ARRAY_VERTEX] = vs
+	arrays[Mesh.ARRAY_NORMAL] = ns
+	arrays[Mesh.ARRAY_TEX_UV] = uv
+	arrays[Mesh.ARRAY_INDEX] = idx
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	mesh.surface_set_material(1,print_mat)
 
-func _product(data:Dictionary):
-	var a:String = data.main
-	var b:String = data.accent
-	var kind:String = data.shape
+func _lid(y:float,d:float,h:float,col:String,x:=0.0):
+	cyl(Vector3(x,y,0),d,h,col)
+	cyl(Vector3(x,y-h*0.39,0),d+0.004,h*0.14,Color(col).darkened(0.23))
+
+func _make(i:int,kind:String,col:String):
 	match kind:
-		"carton","bag","juice":
-			var h := 0.32 if kind=="juice" else 0.365
-			box(Vector3(0,h/2,0),Vector3(0.266,h,0.18),a)
-			box(Vector3(0,h*0.78,0),Vector3(0.269,0.046,0.184),b)
-			box(Vector3(0,h*0.13,0),Vector3(0.269,0.029,0.183),b)
-			box(Vector3(-0.02,h*0.78,0.093),Vector3(0.16,0.013,0.005),WHITE)
-			_badge(h*0.455,0.093,b)
-			if kind=="juice":
-				cyl(Vector3(0.063,h+0.018,0),0.078,0.036,b)
+		"carton","juice","bag":
+			var w := 0.232 if kind=="juice" else 0.277
+			var h := 0.296 if kind=="juice" else 0.369
+			var depth := 0.19
 			if kind=="bag":
-				box(Vector3(0,h,0),Vector3(0.28,0.032,0.05),b)
-		"can","tin","jar","flask":
-			var d:float = {"can":0.165,"tin":0.23,"jar":0.216,"flask":0.18}[kind]
-			var h:float = {"can":0.299,"tin":0.245,"jar":0.225,"flask":0.33}[kind]
-			cyl(Vector3(0,h/2,0),d,h,a)
-			cyl(Vector3(0,h*0.49,0),d+0.004,h*0.46,b)
-			cyl(Vector3(0,0.012,0),d+0.006,0.024,"d8ded9")
-			cyl(Vector3(0,h,0),d+0.008,0.07 if kind in ["jar","flask"] else 0.018,b if kind in ["jar","flask"] else "dadee2")
-			_badge(h*0.5,d/2,a)
-		"bottle","spray","jug","pump":
-			var d := 0.181 if kind=="bottle" else 0.225
-			cyl(Vector3(0,0.117,0),d,0.234,a)
-			part("taper",Vector3(0,0.262,0),Vector3(d,0.065,d),a)
-			cyl(Vector3(0,0.31,0),0.094,0.053,a)
-			cyl(Vector3(0,0.345,0),0.109,0.05,b)
-			cyl(Vector3(0,0.135,0),d+0.003,0.134,b)
-			_badge(0.136,d/2,a)
-			if kind=="jug":
-				box(Vector3(0.116,0.235,0),Vector3(0.072,0.12,0.055),b)
-			if kind in ["spray","pump"]:
-				box(Vector3(-0.034,0.378,0),Vector3(0.17,0.045,0.06),b)
-			if kind=="spray":
-				box(Vector3(-0.086,0.329,0),Vector3(0.028,0.085,0.04),a,Vector3(0,0,-0.5))
-		"mug","pot","bowl","candle":
-			var d := 0.318 if kind=="bowl" else 0.246
-			var h := 0.155 if kind=="bowl" else 0.216
-			part("taper",Vector3(0,h/2,0),Vector3(d,h,d),a,Vector3(PI,0,0))
-			cyl(Vector3(0,h,0),d*0.91,0.005,b)
-			if kind=="mug":
-				for y in [0.075,0.19]:
-					box(Vector3(0.133,y,0),Vector3(0.092,0.028,0.035),a)
-				box(Vector3(0.17,0.133,0),Vector3(0.03,0.131,0.035),a)
-			if kind=="candle":
-				cyl(Vector3(0,h+0.023,0),0.014,0.043,INK)
-		"stack":
-			for i in 4:
-				box(Vector3(0,0.033+0.066*i,0),Vector3(0.31,0.064,0.208),a if i%2 else b)
-			box(Vector3.ZERO+Vector3.UP*0.135,Vector3(0.042,0.27,0.21),WHITE)
-		"ball":
-			ball(Vector3(0,0.152,0),Vector3.ONE*0.308,a)
-			cyl(Vector3(0,0.152,0),0.31,0.051,b,Vector3(0,0,0.51))
-		"rings":
-			for i in 5:
-				cyl(Vector3(0,0.031+0.061*i,0),0.31-0.045*i,0.062,[a,b,"dd5263","378abd",b][i])
-		"car":
-			box(Vector3(0,0.093,0),Vector3(0.33,0.094,0.178),a)
-			box(Vector3(-0.015,0.166,0),Vector3(0.178,0.086,0.166),b)
-			for x in [-0.109,0.109]:
-				cyl(Vector3(x,0.06,0),0.119,0.199,INK,FACE)
-				cyl(Vector3(x,0.06,0),0.056,0.203,WHITE,FACE)
-		"bear","robot","duck":
-			var shape := "box" if kind=="robot" else "sphere"
-			part(shape,Vector3(0,0.125,0),Vector3(0.219,0.204,0.183),a)
-			part(shape,Vector3(0,0.274,0),Vector3(0.241,0.17,0.18),a)
-			for sign_x in [-1,1]:
-				if kind=="bear":
-					ball(Vector3(sign_x*0.089,0.347,0),Vector3.ONE*0.096,a)
-				ball(Vector3(sign_x*0.051,0.286,0.086),Vector3.ONE*0.033,INK)
-				part(shape,Vector3(sign_x*0.067,0.045,0.044),Vector3(0.105,0.09,0.14),b)
-				part(shape,Vector3(sign_x*0.129,0.145,0),Vector3(0.062,0.132,0.103),a)
-			box(Vector3(0,0.243,0.099),Vector3(0.107,0.033,0.065),b)
+				loft([[0,0.205,0.112],[0.021,0.269,0.189],[0.081,0.28,0.19],[0.289,0.28,0.19],[0.336,0.273,0.038],[0.35,0.269,0.012]],col,20,0.27)
+				box(Vector3(0,0.352,0),Vector3(0.28,0.018,0.019),"e6cb99")
+				label = Vector4(0.042,0.245,0.095,0.24)
+				return
+			box(Vector3(0,h/2,0),Vector3(w,h,depth),col)
+			label = Vector4(0.004,h-0.008,depth/2,w-0.006)
+			if kind=="juice":
+				loft([[h,w,depth],[h+0.064,w,0.014]],col,12,0.094)
+				box(Vector3(0,h+0.069,0),Vector3(w,0.017,0.016),WHITE)
+				cyl(Vector3(0.046,0.331,0.056),0.065,0.024,"235785" if i==10 else "327044",Vector3(0.977,0,0))
+			else:
+				box(Vector3(0,h+0.001,0.043),Vector3(w,0.003,0.101),Color(col).lightened(0.1))
+			for side in [-1,1]:
+				box(Vector3(w*side*0.502,0.11,0),Vector3(0.003,0.14,0.113),WHITE)
+				for k in 8:
+					box(Vector3(w*side*0.511,0.059+0.014*k,0),Vector3(0.004,0.004,0.083),DARK)
+		"tin","can","jar","flask":
+			var d:float = [0.217,0.155,0.219,0.152][["tin","can","jar","flask"].find(kind)]
+			var h:float = [0.226,0.284,0.239,0.324][["tin","can","jar","flask"].find(kind)]
+			loft([[0,d*0.87],[0.014,d],[h-0.028,d],[h-0.008,d*0.89]],col,24)
+			_lid(0.011,d*0.97,0.017,METAL)
+			_lid(h-0.008,d*0.935,0.014,METAL)
+			if kind in ["jar","flask"]:
+				_lid(h+0.007,d*0.94,0.047,DARK if i==23 else "b3924e")
+			else:
+				cyl(Vector3(0,h-0.001,0),d*0.84,0.005,"899093")
+				part("cyl",Vector3(0,h+0.005,-0.012),Vector3(0.03,0.007,0.06),METAL)
+			arc = true
+			label = Vector4(0.026,h-0.058,d/2,0)
+		"bottle":
+			var d := 0.165 if i==6 else 0.148
+			loft([[0,d*0.8],[0.029,d],[0.065,d],[0.088,d*0.95],[0.11,d],[0.25,d],[0.277,d*0.92],[0.307,d*0.66],[0.33,0.068],[0.38,0.064]],col,24)
+			for y in [0.042,0.058,0.263]: cyl(Vector3(0,y,0),d+0.002,0.007,Color(col).lightened(0.09))
+			_lid(0.368,0.076,0.041,"b82b31" if i==6 else "2c6083")
+			arc = true
+			label = Vector4(0.109,0.145,d/2,0)
+		"jug","spray","pump":
+			var jug := kind=="jug"
+			var dx := -0.024 if jug else 0.03
+			var w := 0.245 if jug else 0.177
+			loft([[0,w*0.89,0.13],[0.024,w,0.155],[0.21,w,0.155],[0.244,w*0.86,0.134,dx],[0.293,0.09,0.086,dx],[0.32,0.082,0.08,dx]],col,20,0.32)
+			if jug:
+				_lid(0.334,0.104,0.066,"e4b770",dx)
+				loft([[0.107,0.058,0.06,0.122],[0.15,0.035,0.052,0.16],[0.266,0.037,0.044,0.145],[0.304,0.13,0.046,0.069]],col)
+			else:
+				_lid(0.322,0.082,0.034,WHITE,dx)
+				cyl(Vector3(dx,0.35,0),0.038,0.057,DARK)
+				box(Vector3(-0.02,0.372,0),Vector3(0.164,0.033,0.058),WHITE)
+				if kind=="spray":
+					box(Vector3(-0.1,0.37,0),Vector3(0.037,0.047,0.055),DARK)
+					box(Vector3(-0.045,0.32,0),Vector3(0.017,0.109,0.029),DARK,Vector3(0,0,-0.41))
+			label = Vector4(0.021,0.186,0.078,w*0.78)
+		_:
+			_lifestyle(i,col)
+
+func _lifestyle(i:int,col:String):
+	# Retail display cards behind the goods, with a folded front brand tab.
+	box(Vector3(0,0.193,-0.143),Vector3(0.307,0.386,0.012),col)
+	box(Vector3(0,0.011,0),Vector3(0.307,0.022,0.307),Color(col).darkened(0.2))
+	box(Vector3(0,0.052,0.145),Vector3(0.307,0.104,0.014),col)
+	label = Vector4(0.006,0.128,0.154,0.132)
+	tag_x = -0.085
+	match i:
+		18,19,22:
+			var d := 0.284 if i==22 else 0.222
+			var h := 0.191 if i==22 else 0.258
+			loft([[0.022,0.139],[0.072,0.172],[h,d],[h+0.008,d-0.012],[h-0.002,d-0.021],[0.062,0.132],[0.061,0.001]],col,24)
+			cyl(Vector3(0,h-0.036,0),d-0.004,0.01,WHITE)
+			if i==18:
+				for y in [0.117,0.221]: box(Vector3(0.116,y,0),Vector3(0.071,0.021,0.031),col)
+				box(Vector3(0.142,0.17,0),Vector3(0.022,0.12,0.032),col)
+		20:
+			cyl(Vector3(0,0.153,0),0.235,0.26,col)
+			cyl(Vector3(0,0.288,0),0.24,0.015,"986b49")
+			cyl(Vector3(0,0.18,0),0.237,0.102,"73512f")
+		21:
+			for j in 4:
+				var y := 0.026+j*0.072
+				loft([[y,0.245,0.196],[y+0.015,0.288,0.23],[y+0.054,0.288,0.23],[y+0.07,0.25,0.196]],col if j%2 else WHITE,16,0.32)
+			box(Vector3(0,0.17,0),Vector3(0.051,0.303,0.234),"cab894")
+		24:
+			ball(Vector3(0,0.167,0),Vector3.ONE*0.285,col)
+			for yaw in [0.0,PI/3,2*PI/3]: cyl(Vector3(0,0.167,0),0.29,0.009,DARK,Vector3(PI/2,yaw,0))
+		25,26,27:
+			var robot := i==25
+			var shape := "box" if robot else "sphere"
+			part(shape,Vector3(0,0.155,0),Vector3(0.157,0.186,0.14),col)
+			part(shape,Vector3(0,0.273,0),Vector3(0.175,0.14,0.154),col)
+			for side in [-1,1]:
+				if i==26: ball(Vector3(0.068*side,0.328,0),Vector3.ONE*0.065,col)
+				part(shape,Vector3(0.099*side,0.153,0),Vector3(0.056,0.109,0.077),col)
+				part(shape,Vector3(0.048*side,0.071,0.025),Vector3(0.084,0.093,0.131),DARK if robot else "dd9f59")
+				ball(Vector3(0.033*side,0.285,0.072),Vector3.ONE*0.022,DARK)
+			ball(Vector3(0,0.255,0.082),Vector3(0.097,0.035,0.052),"dc6e26" if i==27 else "f1cd9b")
+		28:
+			loft([[0.116,0.261,0.11],[0.165,0.301,0.134],[0.204,0.259,0.121],[0.251,0.134,0.115]],col,16,0.3)
+			box(Vector3(0,0.219,0),Vector3(0.142,0.044,0.13),DARK)
+			for x in [-0.099,0.099]:
+				cyl(Vector3(x,0.128,0),0.086,0.153,DARK,FACE)
+				cyl(Vector3(x,0.128,0),0.043,0.157,METAL,FACE)
+		29:
+			for j in 5: cyl(Vector3(0,0.058+j*0.057,0),0.269-0.041*j,0.054,[col,"c0483f","e9b746","536e97",WHITE][j])
 
 func _crate():
-	box(Vector3(0,0.22,0),Vector3(0.75,0.44,0.56),"c88b55")
-	box(Vector3(0,0.446,0),Vector3(0.76,0.018,0.57),"e3ad71")
-	box(Vector3(0,0.346,0),Vector3(0.134,0.226,0.577),"f1cb85")
-	box(Vector3(0,0.456,0),Vector3(0.134,0.014,0.577),"f1cb85")
-	for dir in [-1,1]:
-		box(Vector3(0.194,0.21,dir*0.284),Vector3(0.24,0.158,0.01),WHITE)
-		for i in 7:
-			box(Vector3(0.112+0.024*i,0.211,dir*0.292),Vector3(0.008+i%2*0.008,0.089,0.01),INK)
-		for x in [-0.27,-0.16]:
-			box(Vector3(x,0.203,dir*0.286),Vector3(0.022,0.13,0.01),"71432d")
-			part("cone",Vector3(x,0.289,dir*0.286),Vector3(0.086,0.069,0.016),"71432d")
+	var scene := CASE.instantiate()
+	var part_mesh:Mesh = scene.find_children("*","MeshInstance3D",true,false)[0].mesh
+	var bounds := part_mesh.get_aabb()
+	var scale_factor := Vector3(0.751,0.45,0.56)/bounds.size
+	var center := bounds.get_center()
+	var combined := ArrayMesh.new()
+	for i in part_mesh.get_surface_count():
+		var a := part_mesh.surface_get_arrays(i)
+		var points:PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		for j in points.size():
+			points[j] = (points[j]-center)*scale_factor+Vector3.UP*0.225
+		a[Mesh.ARRAY_VERTEX] = points
+		combined.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a)
+		combined.surface_set_material(i,part_mesh.surface_get_material(i))
+	scene.free()
+	meshes.crate = combined

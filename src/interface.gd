@@ -2,16 +2,16 @@ extends CanvasLayer
 
 const C = preload("res://src/catalog.gd")
 const Store = preload("res://src/store.gd")
-const INK = "12373e"
-const DEEP = "092e35"
-const DIM = "527275"
-const PAPER = "f3f6ef"
+const INK = "1c262e"
+const DEEP = "162128"
+const DIM = "53616b"
+const PAPER = "edf0f2"
 const MILK = "ffffff"
-const AQUA = "72f2bb"
-const SEA = "087c71"
-const SUN = "ffb458"
-const LINE = "e0ebe5"
-const NIGHT = "082d35ee"
+const AQUA = "f4be78"
+const SEA = "376963"
+const SUN = "f3bf80"
+const LINE = "dce3e6"
+const NIGHT = "111c24e6"
 const LOGO = preload("res://art/cart.svg")
 
 signal command(action:String, arg:Variant, extra:Variant)
@@ -31,6 +31,8 @@ var clock:Label
 var state:Label
 var order:Label
 var fill:Label
+var shelf_meter:Panel
+var order_meter:Panel
 var objective:Label
 var bag:Label
 var hint:Label
@@ -56,7 +58,7 @@ func _ready():
 func skin(color:String,r:int=16,shadow:=0) -> StyleBoxFlat:
 	var st := StyleBoxFlat.new()
 	st.bg_color = Color(color)
-	st.set_corner_radius_all(r)
+	st.set_corner_radius_all(mini(8,r))
 	if shadow>0:
 		st.shadow_color = Color(0.01,0.12,0.13,0.15)
 		st.shadow_size = shadow
@@ -91,7 +93,7 @@ func label(parent:Control,txt:String,rect:Rect2,size:=19,color:=INK,bold:=false,
 	if bold:
 		var font := FontVariation.new()
 		font.base_font = ThemeDB.fallback_font
-		font.variation_embolden = 0.77
+		font.variation_embolden = 0.57
 		n.add_theme_font_override("font",font)
 	attach(parent,n,rect)
 	return n
@@ -106,8 +108,8 @@ func btn(parent:Control,txt:String,rect:Rect2,callback:Callable,bg:=LINE,ink:=IN
 	n.add_theme_font_size_override("font_size",size)
 	for style in ["normal","pressed","hover","disabled"]:
 		var color := bg
-		if style=="hover": color = Color(bg).lerp(Color("65d9bf"),0.37).to_html()
-		if style=="pressed": color = "44b79f"
+		if style=="hover": color = Color(bg).lerp(Color("a9bbc4"),0.37).to_html()
+		if style=="pressed": color = "a0b2b7"
 		if style=="disabled": color = "d3dddb"
 		n.add_theme_stylebox_override(style,skin(color,13))
 		n.add_theme_color_override("font_"+style+"_color",Color(DIM if style=="disabled" else ink))
@@ -125,26 +127,29 @@ func _logo(parent:Control,x:float,y:float,sz:float):
 	attach(parent,icon,Rect2(x,y,sz,sz))
 
 func _hud():
-	var left := panel(hud,Rect2(30,26,364,82),NIGHT,20,0,0,6)
-	_logo(left,14,13,56)
-	money = label(left,"",Rect2(82,6,137,41),28,AQUA,true)
-	clock = label(left,"",Rect2(84,46,170,24),16,MILK)
-	state = label(left,"",Rect2(189,18,151,46),16,SUN,true,2)
-	var right := panel(hud,Rect2(-374,26,344,82),NIGHT,20,1,0,6)
-	fill = label(right,"",Rect2(20,10,306,30),18,MILK,true)
-	order = label(right,"",Rect2(20,43,306,28),16,AQUA)
-	var bottom := panel(hud,Rect2(30,-79,465,52),NIGHT,16,0,1)
-	objective = label(bottom,"",Rect2(17,0,435,52),16,MILK)
-	var keys := panel(hud,Rect2(-339,-79,309,52),NIGHT,16,1,1)
-	label(keys,"TAB    Планшет     /     ESC    Пауза",Rect2(0,0,309,52),16,MILK,true,1)
-	prompt = panel(hud,Rect2(-358,-220,716,79),NIGHT,17,0.5,1.0,6)
+	var left := panel(hud,Rect2(24,22,338,68),NIGHT,6,0,0,5)
+	panel(left,Rect2(0,0,4,68),SUN,2)
+	money = label(left,"",Rect2(20,1,160,40),25,MILK,true)
+	clock = label(left,"",Rect2(21,36,184,24),15,"c0cdd3")
+	state = label(left,"",Rect2(166,10,153,46),16,SUN,true,2)
+	var right := panel(hud,Rect2(-338,22,314,79),NIGHT,6,1,0,5)
+	fill = label(right,"",Rect2(17,4,283,26),16,MILK,true)
+	order = label(right,"",Rect2(17,45,282,27),15,"d2dbe0")
+	for x in [17,164]: panel(right,Rect2(x,34,132,4),"4d585e",2)
+	shelf_meter = panel(right,Rect2(17,34,132,4),SUN,2)
+	order_meter = panel(right,Rect2(164,34,132,4),"88beac",2)
+	var bottom := panel(hud,Rect2(24,-66,446,42),NIGHT,16,0,1)
+	objective = label(bottom,"",Rect2(16,0,424,42),15,MILK)
+	var keys := panel(hud,Rect2(-333,-66,309,42),NIGHT,16,1,1)
+	label(keys,"TAB    Планшет     /     ESC    Пауза",Rect2(0,0,309,42),15,MILK,true,1)
+	prompt = panel(hud,Rect2(-333,-198,666,70),NIGHT,17,0.5,1.0,6)
 	prompt.hide()
-	hint = label(prompt,"",Rect2(0,0,716,79),18,MILK,true,1)
+	hint = label(prompt,"",Rect2(0,0,666,70),17,MILK,true,1)
 	var hand := panel(hud,Rect2(-329,-151,299,58),NIGHT,16,1,1)
 	bag = label(hand,"",Rect2(0,0,299,58),16,AQUA,true,1)
-	till = panel(hud,Rect2(-358,130,328,142),NIGHT,18,1)
-	receipt = label(till,"",Rect2(18,9,295,122),19,AQUA,true)
-	dot = panel(hud,Rect2(-5,-5,10,10),MILK,5,0.5,0.5,4)
+	till = panel(hud,Rect2(-338,109,314,139),NIGHT,18,1)
+	receipt = label(till,"",Rect2(17,9,282,122),18,MILK,true)
+	dot = panel(hud,Rect2(-3,-3,6,6),MILK,5,0.5,0.5,4)
 
 func context(value:String,focus:bool):
 	prompt.visible = value!=""
@@ -165,7 +170,9 @@ func update_hud():
 	money.text = "%d ₽" % s.cash
 	state.text = status()
 	clock.text = time_text()
-	fill.text = "Полки  %d%%       Порядок  %d%%" % [stats.fill,stats.order]
+	shelf_meter.size.x = 1.32*stats.fill
+	order_meter.size.x = 1.32*stats.order
+	fill.text = "Полки  %d%%           Порядок  %d%%" % [stats.fill,stats.order]
 	order.text = "Не на месте  %d     ·     На полу  %d" % [stats.wrong,stats.loose]
 	var h:Dictionary = model.hand()
 	bag.get_parent().visible = not h.is_empty()
@@ -175,7 +182,7 @@ func update_hud():
 	till.visible = not g.is_empty()
 	if g:
 		var next := "Готово к оплате" if g.scanned==g.cart.size() else str(model.goods[g.cart[g.scanned].sku].title)
-		receipt.text = "КАССА    /    %d в очереди\n%s\nПробито   %d из %d\nК оплате   %d ₽" % [s.queue.size(),next,g.scanned,g.cart.size(),model.receipt(g)]
+		receipt.text = "КАССА    ·    В очереди  %d\n%s\nВ чеке      %d из %d\nК оплате   %d ₽" % [s.queue.size(),next,g.scanned,g.cart.size(),model.receipt(g)]
 	if s.relax:
 		objective.text = "Свободная сортировка   ·   Бесплатные поставки"
 	elif s.phase=="prep":
@@ -216,7 +223,7 @@ func display(next:String):
 	var shade := ColorRect.new()
 	modal.add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	shade.color = Color("062a36a6")
+	shade.color = Color("0d1822a4")
 	match screen:
 		"tablet": _tablet()
 		"pause": _pause()
@@ -224,25 +231,33 @@ func display(next:String):
 		"report": _report()
 
 func _menu():
-	var veil := ColorRect.new()
+	var veil := TextureRect.new()
+	var background := GradientTexture2D.new()
+	background.gradient = Gradient.new()
+	background.gradient.offsets = PackedFloat32Array([0,0.28,0.62,1])
+	background.gradient.colors = PackedColorArray([Color("0d161eff"),Color("111b23ef"),Color("121b223b"),Color("101b2112")])
+	background.fill_to = Vector2(1,0)
+	veil.texture = background
+	veil.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	modal.add_child(veil)
 	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	veil.color = Color("092e3520")
-	var p := panel(modal,Rect2(63,-349,465,698),NIGHT,35,0,0.5,18)
-	_logo(p,40,40,72)
-	label(p,"СИМУЛЯТОР МАГАЗИНА",Rect2(128,49,316,28),18,AQUA,true)
-	label(p,"ПРОТОТИП   /   0.1",Rect2(129,78,300,23),15,"bad7d0")
-	label(p,"MEGA",Rect2(40,128,384,80),76,MILK,true)
-	label(p,"RETAIL",Rect2(40,201,384,80),76,MILK,true)
-	var badge := panel(p,Rect2(45,291,253,47),SUN,10)
-	badge.rotation = -0.035
-	label(badge,"T O G E T H E R",Rect2(0,0,253,47),25,INK,true,1)
-	var has_save := FileAccess.file_exists(Store.FILE)
-	btn(p,"Продолжить",Rect2(44,375,377,57),_cmd.bind("continue"),AQUA,INK,22).disabled = not has_save
-	btn(p,"Новая игра",Rect2(44,444,377,57),_cmd.bind("new",false),MILK if has_save else AQUA,INK,22)
-	btn(p,"Свободная сортировка",Rect2(44,513,377,57),_cmd.bind("new",true),"24515a",MILK,20)
-	btn(p,"Настройки",Rect2(44,609,206,49),_cmd.bind("ui","settings"),"24515a",MILK,18)
-	btn(p,"Выход",Rect2(261,609,160,49),_cmd.bind("quit"),"24515a",MILK,18)
+	var p := panel(modal,Rect2(81,-318,440,636),"00000000",0,0,0.5)
+	_logo(p,0,0,52)
+	label(p,"СИМУЛЯТОР МАГАЗИНА",Rect2(66,0,339,52),16,"d9dfe1",true)
+	label(p,"MEGA",Rect2(-6,75,438,87),88,MILK,true)
+	label(p,"RETAIL",Rect2(-6,155,438,87),88,MILK,true)
+	panel(p,Rect2(0,261,64,4),SUN,1)
+	label(p,"T O G E T H E R",Rect2(83,241,310,42),25,SUN,true)
+	var saved := FileAccess.file_exists(Store.FILE)
+	var first := "Продолжить" if saved else "Новая игра"
+	var second := "Новая игра" if saved else "Продолжить"
+	btn(p,first,Rect2(0,327,353,58),_cmd.bind("continue" if saved else "new",false),SUN,INK,21)
+	btn(p,second,Rect2(0,395,353,54),_cmd.bind("new" if saved else "continue",false),"35444e",MILK,19).disabled = not saved
+	btn(p,"Свободная сортировка",Rect2(0,459,353,54),_cmd.bind("new",true),"35444e",MILK,19)
+	btn(p,"Настройки",Rect2(0,533,195,48),_cmd.bind("ui","settings"),"26343f",MILK,17)
+	btn(p,"Выход",Rect2(204,533,149,48),_cmd.bind("quit"),"26343f",MILK,17)
+	label(p,"ВЕРСИЯ    0.2     /     WINDOWS   x64",Rect2(0,602,393,31),13,"a3b2bb")
+
 
 func _center(w:float,h:float) -> Panel:
 	return panel(modal,Rect2(-w/2,-h/2,w,h),PAPER,27,0.5,0.5,16)
@@ -257,7 +272,8 @@ func _pause():
 
 func _settings():
 	var p := _center(585,532)
-	label(p,"Настройки",Rect2(41,32,505,62),35,INK,true)
+	panel(p,Rect2(0,0,585,97),INK,7)
+	label(p,"Настройки",Rect2(40,18,505,62),30,MILK,true)
 	var fields := [["Громкость","volume",0,100],["Чувствительность мыши","sense",1,100],["Графика","quality",0,2]]
 	for i in 3:
 		var item:Array = fields[i]
@@ -272,7 +288,7 @@ func _settings():
 		slider.step = 1
 		slider.value = preferences[item[1]]
 		for key in ["slider","grabber_area","grabber_area_highlight"]:
-			var rail := skin("a8c4be" if key=="slider" else SEA,5)
+			var rail := skin("adc0c5" if key=="slider" else SEA,5)
 			rail.content_margin_top = 5
 			rail.content_margin_bottom = 5
 			slider.add_theme_stylebox_override(key,rail)
@@ -293,17 +309,18 @@ func _filter(index:int):
 
 func _tablet():
 	var p := _center(1150,734)
+	panel(p,Rect2(0,0,1150,97),INK,6)
 	_logo(p,30,22,58)
-	label(p,"Мой магазин",Rect2(104,18,359,51),31,INK,true)
-	label(p,time_text()+"    /    "+status(),Rect2(106,62,440,23),16,DIM)
-	label(p,"%d ₽" % model.s.cash,Rect2(509,21,271,61),30,SEA,true,2)
+	label(p,"Управление магазином",Rect2(104,9,429,51),26,MILK,true)
+	label(p,time_text()+"    /    "+status(),Rect2(105,54,440,23),15,"bbc8cf")
+	label(p,"%d ₽" % model.s.cash,Rect2(509,21,271,61),27,MILK,true,2)
 	var prep:bool = model.s.phase=="prep" and not model.s.relax
 	var closing:bool = model.s.phase=="closing"
 	var caption := "Открыть магазин" if prep else ("Обслужите очередь" if closing else "Завершить день")
 	btn(p,caption,Rect2(808,26,235,52),_cmd.bind("open" if prep else "close"),AQUA if prep else SUN,INK,18).disabled = closing
-	btn(p,"×",Rect2(1055,26,61,52),_cmd.bind("ui","play"),LINE,INK,30)
+	btn(p,"×",Rect2(1055,26,61,52),_cmd.bind("ui","play"),"35424d",MILK,30)
 	for i in 4:
-		btn(p,["Закупки","Цены","Развитие","Статистика"][i],Rect2(31+i*274,106,267,49),_tab.bind(i),INK if page==i else LINE,MILK if page==i else DIM)
+		btn(p,["Закупки","Цены","Развитие","Статистика"][i],Rect2(28+i*275,112,268,46),_tab.bind(i),SEA if page==i else LINE,MILK if page==i else DIM)
 	if page<2:
 		_catalog(p)
 	elif page==2:
@@ -314,8 +331,9 @@ func _tablet():
 func _catalog(p:Control):
 	for i in 5:
 		var title:String = C.GROUPS[i]
-		if i not in model.s.groups: title += "  •"
-		btn(p,title,Rect2(31+i*219,174,211,42),_filter.bind(i),C.COLORS[i] if group==i else MILK,MILK if group==i else INK,17)
+		if i not in model.s.groups: title += "  ⁺"
+		btn(p,title,Rect2(30+i*219,171,211,44),_filter.bind(i),PAPER,INK if group==i else DIM,17)
+		if i==group: panel(p,Rect2(56+i*219,215,161,3),SEA,1)
 	if group not in model.s.groups:
 		label(p,"Категория закрыта",Rect2(31,319,1088,69),33,INK,true,1)
 		btn(p,"Перейти к развитию",Rect2(386,426,376,58),_tab.bind(2),AQUA)
@@ -325,14 +343,14 @@ func _catalog(p:Control):
 		var item:Dictionary = model.goods[sku]
 		if item.group!=group: continue
 		var cell := panel(p,Rect2(31+n%2*549,233+floori(n/2.0)*122,539,112),MILK,17)
-		panel(cell,Rect2(16,18,53,75),item.main,9)
-		panel(cell,Rect2(16,30,53,12),item.accent,0)
-		panel(cell,Rect2(30,49,26,26),PAPER,14)
-		panel(cell,Rect2(36,55,14,14),item.accent,8)
-		label(cell,item.title,Rect2(82,12,315,38),19,INK,true)
-		label(cell,"Закупка  %d ₽    /    Цена  %d ₽" % [item.cost,model.s.prices[sku]],Rect2(83,51,288,42),16,DIM)
+		var img := TextureRect.new()
+		img.texture = preload("res://src/products.gd").icon(model.goods.keys().find(sku))
+		img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		attach(cell,img,Rect2(16,16,60,80))
+		label(cell,item.title,Rect2(92,15,268,38),18,INK,true)
+		label(cell,"Закупка  %d ₽    /    Цена  %d ₽" % [item.cost,model.s.prices[sku]],Rect2(93,49,274,42),15,DIM)
 		if page==0:
-			btn(cell,"Взять  6 шт." if model.s.relax else "6 шт.  ·  %d ₽" % (6*item.cost),Rect2(371,30,151,53),_cmd.bind("order",sku),AQUA,INK,17)
+			btn(cell,"Взять  6 шт." if model.s.relax else "6 шт.  ·  %d ₽" % (6*item.cost),Rect2(371,32,151,49),_cmd.bind("order",sku),LINE,INK,17)
 		else:
 			var price:int = model.s.prices[sku]
 			btn(cell,"−",Rect2(344,31,48,50),_cmd.bind("price",sku,price-1),LINE,INK,24).disabled = price<=1
@@ -352,7 +370,7 @@ func _upgrades(p:Control):
 		var done:bool = id in model.s.groups if i<3 else model.s.racks.size()>=12
 		var title:String = C.GROUPS[id] if i<3 else "Дополнительный стеллаж"
 		var subtitle := "Открывает 6 новых товаров" if i<3 else "24 места у дальней стены   ·   %d из 2" % (model.s.racks.size()-10)
-		panel(cell,Rect2(16,17,11,78),C.COLORS[id] if i<3 else SEA,5)
+		panel(cell,Rect2(16,17,11,78),SEA if i<3 else SUN,5)
 		label(cell,title,Rect2(49,17,695,40),23,INK,true)
 		label(cell,subtitle,Rect2(49,59,698,36),17,DIM)
 		var price:int = C.UNLOCK[id] if i<3 else Store.RACK_PRICE
@@ -365,7 +383,7 @@ func _summary(p:Control,y:int,w:int):
 		["Изменение баланса","%+d ₽" % (s.revenue-s.purchases-s.investment)],
 		["Валовая прибыль*","%+d ₽" % (s.revenue-s.cost)]]
 	for i in rows.size():
-		var line := panel(p,Rect2(34,y+51*i,w-68,46),MILK if i!=6 else AQUA,10)
+		var line := panel(p,Rect2(34,y+51*i,w-68,46),(MILK if i%2==0 else PAPER) if i!=6 else "cfe4dc",3)
 		label(line,rows[i][0],Rect2(19,0,w-104,46),18,INK,i>=5)
 		label(line,str(rows[i][1]),Rect2(19,0,w-104,46),19,INK,true,2)
 	label(p,"* Выручка минус каталожная себестоимость проданных товаров.",Rect2(36,y+363,w-70,33),15,DIM)
@@ -379,7 +397,8 @@ func _stats(p:Control):
 
 func _report():
 	var p := _center(722,621)
-	label(p,"Итоги дня  %d" % model.s.day,Rect2(36,19,413,62),33,INK,true)
-	label(p,"%d ₽" % model.s.cash,Rect2(398,19,286,62),29,SEA,true,2)
+	panel(p,Rect2(0,0,722,83),INK,7)
+	label(p,"Итоги дня  %d" % model.s.day,Rect2(36,11,413,62),29,MILK,true)
+	label(p,"%d ₽" % model.s.cash,Rect2(398,11,286,62),27,SUN,true,2)
 	_summary(p,95,722)
 	btn(p,"Следующий день   →",Rect2(35,525,650,60),_cmd.bind("next"),AQUA,INK,21)

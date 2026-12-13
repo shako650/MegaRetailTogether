@@ -16,6 +16,7 @@ var slot_indices := {}
 var moving := {}
 var scan_time := {}
 var markers:MultiMeshInstance3D
+var contacts := MultiMeshInstance3D.new()
 var frame_material := StandardMaterial3D.new()
 var ghost_material := StandardMaterial3D.new()
 
@@ -26,9 +27,9 @@ func setup(camera:Camera3D,goods:Dictionary):
 	var k := Kit.new()
 	for i in [-1,1]:
 		for j in [-1,1]:
-			k.box(Vector3(i*0.5,j*0.5,0),Vector3(0.022,0.022,1),"ffffff")
-			k.box(Vector3(i*0.5,0,j*0.5),Vector3(0.022,1,0.022),"ffffff")
-			k.box(Vector3(0,i*0.5,j*0.5),Vector3(1,0.022,0.022),"ffffff")
+			k.box(Vector3(i*0.5,j*0.5,0),Vector3(0.009,0.009,1),"ffffff")
+			k.box(Vector3(i*0.5,0,j*0.5),Vector3(0.009,1,0.009),"ffffff")
+			k.box(Vector3(0,i*0.5,j*0.5),Vector3(1,0.009,0.009),"ffffff")
 	frame.mesh = k.bake()
 	k.box(Vector3.ZERO,Vector3(0.175,0.07,0.018),"fc5933")
 	k.box(Vector3(0,0.009,0.012),Vector3(0.017,0.032,0.012),"ffffff")
@@ -38,11 +39,16 @@ func setup(camera:Camera3D,goods:Dictionary):
 	markers.multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	markers.multimesh.mesh = k.bake()
 	add_child(markers)
+	contacts.multimesh = MultiMesh.new()
+	contacts.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	contacts.multimesh.mesh = preload("res://src/contact.gd").mesh(0.385,0.354)
+	contacts.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(contacts)
 	for mat in [frame_material,ghost_material]:
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	frame.material_override = frame_material
 	ghost_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	ghost_material.albedo_color = Color(0.26,1,0.69,0.53)
+	ghost_material.albedo_color = Color(0.45,0.77,0.66,0.29)
 	ghost.material_override = ghost_material
 	for obj in [frame,ghost]:
 		obj.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -81,6 +87,7 @@ func sync(model,world):
 	scan_time.clear()
 	slot_indices.clear()
 	var misplaced := []
+	var footprints := []
 	var groups := {}
 	for sku in model.goods: groups[sku] = []
 	for i in model.s.racks.size():
@@ -91,10 +98,14 @@ func sync(model,world):
 		for j in L.CAPACITY:
 			var sku:String = rack.slots[j]
 			if sku!="":
+				footprints.append(L.slot_point(i,j)+Vector3.UP*0.0025)
 				if rack.labels[floori(j/6.0)]!=sku:
 					misplaced.append(L.slot_point(i,j)+Vector3(0,0.02,0.392))
 				slot_indices[Vector2i(i,j)] = groups[sku].size()
 				groups[sku].append(Transform3D(Basis(Vector3.UP,rack.angles[j]*PI/2),L.slot_point(i,j)))
+	contacts.multimesh.instance_count = footprints.size()
+	for j in footprints.size():
+		contacts.multimesh.set_instance_transform(j,Transform3D(Basis.IDENTITY,footprints[j]))
 	for sku in groups: _batch(sku,groups[sku])
 	markers.multimesh.instance_count = misplaced.size()
 	for i in misplaced.size():
@@ -116,6 +127,7 @@ func sync(model,world):
 		mesh.mesh = products.meshes.crate if item.box else products.meshes[item.items[0]]
 		mesh.position.y = -size.y/2
 		base.add_child(mesh)
+		preload("res://src/contact.gd").add(base,Vector3.DOWN*(size.y*0.5+0.002),size.x*1.41,size.z*1.47)
 		floor_items[id] = base
 	var h:Dictionary = model.hand()
 	in_hand.visible = not h.is_empty()
@@ -168,7 +180,7 @@ func highlight(p:Vector3,size:Vector3,angle:float=0,bad:bool=false):
 	frame.position = p
 	frame.rotation.y = angle
 	frame.scale = size
-	frame_material.albedo_color = Color("ffac53" if bad else "75ffbf")
+	frame_material.albedo_color = Color("ffac53" if bad else "8bdaba")
 
 func preview(at:Vector3,h:Dictionary):
 	ghost.visible = true
