@@ -12,9 +12,12 @@ const SEA = "376963"
 const SUN = "f3bf80"
 const LINE = "dce3e6"
 const NIGHT = "111c24e6"
-const HUD_PAPER = "f5ecdafa"
-const HUD_BORDEAUX = "713b39"
-const HUD_MUTED = "61574d"
+const HUD_BASE = "282520da"
+const HUD_SIGNAL = "332b25f2"
+const HUD_TEXT = "f2e9db"
+const HUD_MUTED = "ddd2c1"
+const HUD_AMBER = "edc191"
+const HUD_GREEN = "add0ae"
 const LOGO = preload("res://art/cart.svg")
 
 signal command(action:String, arg:Variant, extra:Variant)
@@ -32,10 +35,10 @@ var ttl := 0.0
 var money:Label
 var clock:Label
 var state:Label
-var phase_badge:Panel
 var stock_alert:Panel
 var stock_alert_text:Label
 var objective:Label
+var tablet_seen := false
 var bag:Label
 var hint:Label
 var prompt:Panel
@@ -128,43 +131,42 @@ func _logo(parent:Control,x:float,y:float,sz:float):
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	attach(parent,icon,Rect2(x,y,sz,sz))
 
-func _hud_card(node:Panel, border:String):
-	var style := skin(HUD_PAPER,6,3)
-	style.set_border_width_all(1)
-	style.border_color = Color(border)
-	node.add_theme_stylebox_override("panel",style)
-
 func _hud():
-	var left := panel(hud,Rect2(24,22,280,72),HUD_PAPER,6)
-	_hud_card(left,HUD_BORDEAUX)
-	panel(left,Rect2(13,15,3,42),HUD_BORDEAUX,1)
-	money = label(left,"",Rect2(24,4,239,36),26,HUD_BORDEAUX,true)
-	clock = label(left,"",Rect2(25,41,131,25),15,HUD_MUTED)
-	phase_badge = panel(left,Rect2(163,42,103,23),"ece0c8",5)
-	state = label(phase_badge,"",Rect2(0,0,103,23),13,HUD_MUTED,true,1)
-	stock_alert = panel(hud,Rect2(-332,22,308,70),HUD_PAPER,6,1)
-	_hud_card(stock_alert,"8a543e")
-	panel(stock_alert,Rect2(14,15,3,40),"8a543e",1)
-	label(stock_alert,"ТОРГОВЫЙ ЗАЛ",Rect2(25,7,268,22),13,HUD_BORDEAUX,true)
-	stock_alert_text = label(stock_alert,"",Rect2(25,30,268,31),15,INK)
+	var left := panel(hud,Rect2(24,22,322,37),HUD_BASE,5)
+	money = label(left,"",Rect2(13,0,100,37),19,HUD_TEXT,true)
+	clock = label(left,"",Rect2(117,0,104,37),14,HUD_MUTED)
+	state = label(left,"",Rect2(222,0,88,37),13,HUD_MUTED,true,2)
+	var separator := panel(left,Rect2(107,10,1,17),"9f8c7766",0)
+	separator.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stock_alert = panel(hud,Rect2(-316,22,292,39),HUD_SIGNAL,5,1)
+	panel(stock_alert,Rect2(12,9,2,21),HUD_AMBER,1)
+	stock_alert_text = label(stock_alert,"",Rect2(22,0,258,39),15,HUD_TEXT,true)
 	stock_alert.hide()
-	var bottom := panel(hud,Rect2(24,-66,446,42),NIGHT,16,0,1)
-	objective = label(bottom,"",Rect2(16,0,424,42),15,MILK)
-	var keys := panel(hud,Rect2(-333,-66,309,42),NIGHT,16,1,1)
-	label(keys,"TAB    Планшет     /     ESC    Пауза",Rect2(0,0,309,42),15,MILK,true,1)
-	prompt = panel(hud,Rect2(-333,-198,666,70),NIGHT,17,0.5,1.0,6)
+	var bottom := panel(hud,Rect2(24,-58,276,34),HUD_BASE,5,0,1)
+	objective = label(bottom,"TAB · Планшет    ESC · Пауза",Rect2(12,0,255,34),14,HUD_MUTED)
+	bottom.hide()
+	prompt = panel(hud,Rect2(-252,48,504,34),HUD_BASE,5,0.5,0.5)
 	prompt.hide()
-	hint = label(prompt,"",Rect2(0,0,666,70),17,MILK,true,1)
-	var hand := panel(hud,Rect2(-329,-151,299,58),NIGHT,16,1,1)
-	bag = label(hand,"",Rect2(0,0,299,58),16,AQUA,true,1)
-	till = panel(hud,Rect2(-332,22,308,128),NIGHT,6,1)
-	receipt = label(till,"",Rect2(16,6,277,116),17,MILK,true)
-	dot = panel(hud,Rect2(-3,-3,6,6),MILK,5,0.5,0.5,4)
+	hint = label(prompt,"",Rect2(12,0,480,34),15,HUD_TEXT,true,1)
+	hint.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	var hand := panel(hud,Rect2(-352,-58,328,34),HUD_BASE,5,1,1)
+	bag = label(hand,"",Rect2(11,0,306,34),14,HUD_MUTED,false,2)
+	bag.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	hand.hide()
+	till = panel(hud,Rect2(-316,22,292,114),HUD_SIGNAL,5,1)
+	panel(till,Rect2(12,14,2,86),HUD_AMBER,1)
+	receipt = label(till,"",Rect2(22,5,259,104),16,HUD_TEXT,true)
+	till.hide()
+	dot = panel(hud,Rect2(-2,-2,4,4),HUD_TEXT,2,0.5,0.5,2)
 
 func context(value:String,focus:bool):
-	prompt.visible = value!=""
-	hint.text = value
-	dot.modulate = Color(AQUA if focus else MILK)
+	if hint.text != value:
+		hint.text = value
+		var height := 52.0 if value.contains("\n") else 34.0
+		prompt.offset_bottom = prompt.offset_top+height
+		hint.offset_bottom = height
+	prompt.visible = not value.is_empty()
+	dot.modulate = Color(HUD_AMBER if focus else MILK)
 
 func time_text() -> String:
 	var minutes := int(model.s.minutes)
@@ -181,10 +183,7 @@ func update_hud():
 	var phase_text := status()
 	if state.text != phase_text:
 		state.text = phase_text
-		var badge_color := "dce6d4" if s.phase=="open" else "ece0c8"
-		var badge_ink := "2f513d" if s.phase=="open" else HUD_MUTED
-		phase_badge.add_theme_stylebox_override("panel",skin(badge_color,5))
-		state.add_theme_color_override("font_color",Color(badge_ink))
+		state.add_theme_color_override("font_color",Color(HUD_GREEN if s.phase=="open" else HUD_MUTED))
 	clock.text = time_text()
 	var alert := ""
 	if stats.wrong>0 and stats.loose>0:
@@ -198,7 +197,8 @@ func update_hud():
 	var h:Dictionary = model.hand()
 	bag.get_parent().visible = not h.is_empty()
 	if h:
-		bag.text = ("Коробка  ×%d" % h.items.size() if h.box else "В руках")+"\n"+model.goods[h.items[0]].title
+		var held := "×%d" % h.items.size() if h.box else "В руках"
+		bag.text = "%s · %s" % [held,model.goods[h.items[0]].title]
 	var g:Dictionary = model.front()
 	till.visible = not g.is_empty()
 	stock_alert.visible = not till.visible and alert!=""
@@ -206,14 +206,7 @@ func update_hud():
 	if g:
 		var next := "Готово к оплате" if g.scanned==g.cart.size() else str(model.goods[g.cart[g.scanned].sku].title)
 		receipt.text = "КАССА    ·    В очереди  %d\n%s\nВ чеке      %d из %d\nК оплате   %d ₽" % [s.queue.size(),next,g.scanned,g.cart.size(),model.receipt(g)]
-	if s.relax:
-		objective.text = "Свободная сортировка   ·   Бесплатные поставки"
-	elif s.phase=="prep":
-		objective.text = "Закажите товар или откройте магазин через TAB"
-	elif g:
-		objective.text = "Обслужите покупателя на кассе справа от входа"
-	else:
-		objective.text = "В магазине  %d    ·    В очереди  %d    ·    Продано  %d" % [s.guests.size(),s.queue.size(),s.stats.sold]
+	objective.get_parent().visible = not tablet_seen and s.day==1 and s.phase=="prep" and not s.relax and h.is_empty() and g.is_empty()
 
 func show_notice(value:String):
 	toast_text.text = value
@@ -231,7 +224,9 @@ func _process(dt:float):
 func display(next:String):
 	if next=="settings" and next!=screen: last_screen = screen
 	screen = next
-	toast.position.y = 121 if next=="play" else 4
+	if next=="tablet": tablet_seen = true
+	toast.position.y = 70 if next=="play" else 4
+	toast.add_theme_stylebox_override("panel",skin(HUD_SIGNAL if next=="play" else SEA,5 if next=="play" else 16))
 	for child in modal.get_children():
 		modal.remove_child(child)
 		child.queue_free()
