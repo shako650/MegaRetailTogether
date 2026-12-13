@@ -2,12 +2,13 @@ extends Node3D
 
 const L = preload("res://src/layout.gd")
 const Kit = preload("res://src/mesh_kit.gd")
-const INK = "183e48"
-const TEAL = "0b8881"
-const LIGHT = "fbfaf0"
-const ORANGE = "ff793e"
-const MINT = "88efd0"
-const WOOD = "daa36c"
+const Contact = preload("res://src/contact.gd")
+const INK = "252d32"
+const TEAL = "475656"
+const LIGHT = "f1f0eb"
+const ORANGE = "ce8645"
+const MINT = "f4cc88"
+const WOOD = "ad8562"
 var k := Kit.new()
 var sun:DirectionalLight3D
 var labels := []
@@ -50,7 +51,7 @@ func _glass(p:Vector3,size:Vector3) -> MeshInstance3D:
 	var obj := MeshInstance3D.new()
 	var mat := StandardMaterial3D.new()
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(0.35,0.82,0.93,0.14)
+	mat.albedo_color = Color(0.53,0.68,0.74,0.087)
 	mat.roughness = 0.18
 	obj.mesh = BoxMesh.new()
 	obj.mesh.size = size
@@ -67,18 +68,20 @@ func build():
 	e.background_color = Color("a6ddf1")
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color("fffbf6")
-	e.ambient_light_energy = 0.75
+	e.ambient_light_energy = 0.64
 	env.environment = e
 	add_child(env)
 	sun = DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-54,-33,0)
-	sun.light_color = Color("fff3dc")
-	sun.light_energy = 0.25
+	sun.rotation_degrees = Vector3(-29,55,0)
+	sun.light_color = Color("fff4e5")
+	sun.light_energy = 0.162
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 36
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = 22
 	sun.shadow_bias = 0.055
 	add_child(sun)
 	_shell()
+
 	_ceiling()
 	_outside()
 	_register()
@@ -90,35 +93,51 @@ func build():
 
 func _shell():
 	_slab(Vector3(0,-0.15,-2.35),Vector3(21.3,0.3,22.9),"889e9a")
-	for x in range(-10,11):
-		for z in range(-7,9):
-			var color := "adbeb9" if (x+z)%2==0 else "c1cec8"
-			if (x in [-3,-2] or z==5) and x<5:
-				color = "8cc7bb" if (x+z)%2==0 else "9dd1c5"
-			k.box(Vector3(x,0,z),Vector3(0.984,0.016,0.984),color)
+	var tile := MeshInstance3D.new()
+	tile.mesh = PlaneMesh.new()
+	tile.mesh.size = Vector2(21.3,17.1)
+	tile.position = Vector3(0,0.006,0.53)
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://art/floor.gdshader")
+	mat.set_shader_parameter("aggregate",preload("res://art/surfaces/terrazzo_tiles_diff_1k.jpg"))
+	mat.set_shader_parameter("relief",preload("res://art/surfaces/terrazzo_tiles_nor_gl_1k.jpg"))
+	mat.set_shader_parameter("packed_map",preload("res://art/surfaces/terrazzo_tiles_arm_1k.jpg"))
+	tile.material_override = mat
+	tile.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(tile)
+	surface(Vector3(4.12,-0.009,-10.65),Vector3(12,0.032,5.75),"concrete_floor_02","d1d6dd",Vector2(3,1.5))
 	for x in [-10.65,10.65]:
 		_slab(Vector3(x,0.45,0.56),Vector3(0.3,0.9,17.1),TEAL)
-		_slab(Vector3(x,4.27,0.56),Vector3(0.3,1.4,17.1),LIGHT)
+		_slab(Vector3(x,4.27,0.56),Vector3(0.3,1.4,17.1),"a1a39e")
 		body(Vector3(x,2,0.56),Vector3(0.3,3,17.1))
 		_glass(Vector3(x,2.25,0.56),Vector3(0.025,2.7,17.1))
 		for z in range(-8,10,2):
 			k.box(Vector3(x,2.25,z),Vector3(0.31,2.7,0.083),INK)
 		for y in [0.87,3.55,3.76]:
 			k.box(Vector3(x,y,0.56),Vector3(0.42,0.1,17.1),WOOD if y<1 else TEAL)
-		for i in 16:
-			k.box(Vector3(x,4.25,i-7.3),Vector3(0.35,0.43,0.27),MINT if i%2 else ORANGE,Vector3(0.36,0,0))
+		var side := signf(x)
+		for y in [0.09,0.69,3.8]:
+			k.box(Vector3(side*10.48,y,0.56),Vector3(0.134,0.075,17.1),INK)
+		for z in [-6,-2,2,6]:
+			k.box(Vector3(side*10.39,2.1,z),Vector3(0.241,4.42,0.244),"ccd0cc")
+		for i in 10:
+			k.box(Vector3(x,3.61-i*0.069,0.55),Vector3(0.393,0.036,16.9),"a3a6a4",Vector3(0,0,side*0.17))
 	_slab(Vector3(-2.75,2.45,-7.85),Vector3(15.85,4.9,0.24),"f8edd6")
 	_slab(Vector3(9.45,2.45,-7.85),Vector3(2.5,4.9,0.24),TEAL)
 	_slab(Vector3(6.7,3.97,-7.85),Vector3(3.1,1.95,0.24),INK)
 	for x in [5.15,8.25]:
 		k.box(Vector3(x,1.51,-7.77),Vector3(0.18,3.02,0.39),TEAL)
-	k.box(Vector3(-2.73,3.57,-7.69),Vector3(15.75,1.43,0.12),TEAL)
-	k.box(Vector3(-2.73,2.81,-7.66),Vector3(15.75,0.12,0.15),ORANGE)
-	label3(Vector3(-2.5,3.57,-7.61),"MEGA   /   RETAIL",0.79)
-	for i in 4:
-		for x in [-9.9,2.65]:
-			k.box(Vector3(x+i*0.52,3.57,-7.6),Vector3(0.31,1.12,0.06),MINT if i<3 else ORANGE,Vector3(0,0,-0.33))
-	label3(Vector3(6.7,3.56,-7.66),"СКЛАД   ↑",0.45)
+	surface(Vector3(-2.75,2.45,-7.706),Vector3(15.85,4.9,0.041),"white_plaster_02","e6e5dc",Vector2(4,1.35))
+	surface(Vector3(-2.75,3.455,-7.641),Vector3(15.8,1.42,0.104),"oak_veneer_01","d7b99b",Vector2(8,0.864))
+	for j in 128:
+		k.box(Vector3(-10.58+j*0.123,3.46,-7.582),Vector3(0.015,1.42,0.021),"5c4737")
+	k.box(Vector3(-2.41,3.47,-7.538),Vector3(5.916,1.036,0.145),INK)
+	label3(Vector3(-2.41,3.48,-7.458),"М Е Г А   М А Р К Е Т",0.391)
+	k.box(Vector3(6.7,3.42,-7.674),Vector3(2.943,0.575,0.109),TEAL)
+	label3(Vector3(6.7,3.42,-7.602),"СКЛАД    ↑",0.292)
+	for x in [5.21,8.19]:
+		for i in 12:
+			k.box(Vector3(x,0.5+i*0.202,-7.539),Vector3(0.132,0.072,0.035),ORANGE,Vector3(0,0,0.4))
 	for xw in [Vector2(-5.1,10.95),Vector2(7.10,7.16)]:
 		_slab(Vector3(xw.x,0.42,9),Vector3(xw.y,0.84,0.24),TEAL)
 		body(Vector3(xw.x,2.1,9),Vector3(xw.y,3.4,0.17))
@@ -131,7 +150,11 @@ func _shell():
 	k.finish(self).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for side in [-1,1]:
 		var parent := _glass(Vector3(2+side*0.77,1.48,9),Vector3(1.54,2.96,0.04))
-		k.box(Vector3(0,0,0),Vector3(1.53,0.13,0.055),TEAL)
+		for y in [-1.426,1.426]:
+			k.box(Vector3(0,y,0),Vector3(1.543,0.105,0.079),INK)
+		for y in [-0.38,0,0.122]:
+			k.box(Vector3(0,y,0),Vector3(1.53,0.044,0.055),LIGHT)
+		k.box(Vector3(side*0.562,-0.097,0),Vector3(0.045,0.697,0.103),INK)
 		k.box(Vector3(-side*0.757,0,0),Vector3(0.049,2.95,0.095),INK)
 		k.finish(parent)
 		doors.append(parent)
@@ -144,73 +167,106 @@ func _shell():
 	k.finish(self).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func _ceiling():
-	k.box(Vector3(0,4.98,-2.2),Vector3(21.5,0.2,23.1),"d4e5e0")
-	for z in range(-13,10,2):
-		k.box(Vector3(0,4.83,z),Vector3(21.4,0.12,0.09),"a3bcb8")
-	for x in [-9.6,-6.0,-2.45,1.0,4.65,8.3]:
-		k.box(Vector3(x,4.79,-2),Vector3(0.095,0.16,22.85),"a3bcb8")
-		for z in [-10.8,-5.5,-1.05,3.55,7.18]:
-			k.box(Vector3(x,4.68,z),Vector3(0.59,0.12,2.45),INK)
+	k.box(Vector3(0,4.96,-2.14),Vector3(21.42,0.2,23.2),"cecdc7")
+	for j in 20:
+		k.box(Vector3(0,4.845,9-j*1.193),Vector3(21.4,0.033,0.031),"7d8383")
+	for i in 18:
+		k.box(Vector3(-10.18+i*1.2,4.845,-2.2),Vector3(0.032,0.035,22.72),"7d8383")
+	for x in [-8.44,-2.44,3.56,8.36]:
+		for z in [-5.918,1.241,7.2]:
+			k.box(Vector3(x,4.794,z),Vector3(0.687,0.069,0.673),"565e60")
+			for j in 11:
+				k.box(Vector3(x,4.754,z-0.284+j*0.057),Vector3(0.634,0.022,0.029),"a0a4a1")
+	for i in 6:
+		var x := -9.0+i*3.6
+		for z in [-11.1,-5.7,-1.13,3.37,7.191]:
+			k.box(Vector3(x,4.47,z),Vector3(0.237,0.131,2.846),"4b5357")
+			for dz in [-1,1]:
+				k.box(Vector3(x,4.693,z+dz),Vector3(0.019,0.334,0.019),INK)
+			if i in [1,3,4] and z in [-5.7,3.37]:
+				light_at(Vector3(x,4.274,z),"fffaf3",0.48,6.1)
+	light_at(Vector3(5,4.2,-11.1),"f5f8ff",0.68,7.2)
 	k.finish(self).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for x in [-9.6,-6.0,-2.45,1.0,4.65,8.3]:
-		for z in [-10.8,-5.5,-1.05,3.55,7.18]:
-			k.box(Vector3(x,4.6,z),Vector3(0.49,0.065,2.33),LIGHT)
-	var lamp := k.finish(self)
+	for i in 6:
+		for z in [-11.1,-5.7,-1.13,3.37,7.191]:
+			k.box(Vector3(-9+i*3.6,4.393,z),Vector3(0.198,0.039,2.812),LIGHT)
 	var white := StandardMaterial3D.new()
 	white.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var lamp := k.finish(self)
 	lamp.material_override = white
 	lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for panel in [[-6.0,1.3,"01    БАКАЛЕЯ",TEAL],[0.68,1.3,"02    МАРКЕТ",ORANGE],[6.9,4.34,"03    КАССА",TEAL]]:
-		var p := Vector3(panel[0],3.4,panel[1])
-		for dx in [-1.22,1.22]:
-			k.box(p+Vector3(dx,0.85,0),Vector3(0.035,1.2,0.035),INK)
-		k.box(p,Vector3(3.35,0.68,0.16),panel[3])
-		k.box(p-Vector3(0,0.35,0),Vector3(3.35,0.07,0.17),INK)
-		label3(p+Vector3(0,0,0.09),panel[2],0.35)
-		label3(p-Vector3(0,0,0.09),panel[2],0.35,LIGHT,PI)
+	for panel in [[-6.0,1.31,"01","Бакалея"],[0.68,1.31,"02","Напитки"],[6.9,4.34,"03","Касса"]]:
+		var p := Vector3(panel[0],3.045,panel[1])
+		for dx in [-0.984,0.984]:
+			k.box(p+Vector3(dx,1.015,0),Vector3(0.013,1.59,0.013),INK)
+		k.box(p,Vector3(2.69,0.608,0.073),INK)
+		for dir in [-1,1]:
+			var angle := 0.0 if dir==1 else PI
+			k.box(p+Vector3(-1.03*dir,0,0.04*dir),Vector3(0.604,0.608,0.019),"d89250")
+			label3(p+Vector3(-1.03*dir,0,0.057*dir),panel[2],0.299,INK,angle)
+			label3(p+Vector3(0.284*dir,0,0.044*dir),panel[3],0.274,LIGHT,angle)
 	k.finish(self)
 
 func _outside():
-	k.box(Vector3(0,-0.32,0),Vector3(90,0.44,90),"92c77b")
-	k.box(Vector3(0,-0.15,0),Vector3(27,0.22,24),"d9d4c3")
-	k.box(Vector3(0,-0.13,14.18),Vector3(80,0.15,4.5),"77949d")
-	for i in range(-10,11):
-		k.box(Vector3(i*3,-0.049,14.18),Vector3(1.4,0.01,0.12),LIGHT)
-	for i in range(-5,6):
-		for side in [-1,1,0]:
-			var p := Vector3(side*20,0,i*5.25) if side else Vector3(i*5.25,0,21)
-			var h := 5.2+posmod(i*7+side,5)*1.62
-			k.box(p+Vector3.UP*h/2,Vector3(5.2,h,5.2),["efb889","a9cacf","f9dda0","d9a395"][posmod(i+side,4)])
-			k.box(p+Vector3.UP*h,Vector3(5.4,0.28,5.4),LIGHT)
-			for j in floori(h/2.5):
-				for dx in [-1.24,1.24]:
-					var offset := Vector3(-side*2.6,1.6+j*2.6,dx) if side else Vector3(dx,1.6+j*2.6,-2.6)
-					k.box(p+offset,Vector3(0.1,1.28,1.4) if side else Vector3(1.4,1.28,0.1),"668e9d")
-			var tree := p*0.75
-			k.cyl(tree+Vector3.UP,0.31,2.5,"986449")
-			k.ball(tree+Vector3.UP*(2.5+posmod(i,3)*0.45),Vector3(2.9,3.1,2.9),"69bb69" if i%2 else "91c95c")
+	surface(Vector3(0,-0.204,0),Vector3(87,0.196,87),"asphalt_02","b7babc",Vector2(18,18))
+	k.box(Vector3(0,-0.15,0),Vector3(26.56,0.233,24.76),"a5a59f")
+	for i in range(-9,10):
+		k.box(Vector3(i*3,-0.092,15.1),Vector3(1.4,0.015,0.097),LIGHT)
 	k.finish(self).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Separate blocks for camera culling on each side of the storefront.
+	for side in [-1,1,0]:
+		for i in range(-3,4):
+			var p := Vector3(side*24,0,i*6.7) if side else Vector3(i*6.7,0,24)
+			var h := 7.84+posmod(i*7+side,4)*2.8
+			var wall:String = ["876958","b1afa1","ae8a74","827570"][posmod(i+side,4)]
+			k.box(p+Vector3.UP*h/2,Vector3(6.68,h,6.68),wall)
+			for j in floori(h/2.8):
+				for dx in [-2,0,2]:
+					var offset := Vector3(-side*3.36,1.66+j*2.8,dx) if side else Vector3(dx,1.66+j*2.8,-3.36)
+					k.box(p+offset,Vector3(0.11,1.72,1.465) if side else Vector3(1.465,1.72,0.11),"495865")
+					k.box(p+offset,Vector3(0.15,1.719,0.057) if side else Vector3(0.057,1.719,0.15),"aba79c")
+				k.box(p+Vector3.UP*(2.747+j*2.8),Vector3(6.751,0.133,6.751),"c9beb0")
+			k.box(p+Vector3.UP*3.11,Vector3(7.138,0.248,7.138),TEAL)
+			if i%2==0:
+				var pos := p*0.772
+				k.cyl(pos+Vector3.UP*1.8,0.19,3.6,"615042")
+				for j in 17:
+					var v := Vector3(sin(j*2.4)*1.24,2.94+j*0.105,cos(j*2.4)*1.26)
+					k.ball(pos+v,Vector3(2.5,2.161,2.3),["445c38","627443","788951","546b45"][j%4])
+		k.finish(self).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for x in [-12.64,12.64]:
+		for z in [-3.76,10.48]:
+			var lamp := preload("res://art/props/street_lamp_01.glb").instantiate()
+			add_child(lamp)
+			lamp.position = Vector3(x,0,z)
 
 func _plant(at:Vector3):
 	body(at+Vector3.UP*0.4,Vector3(0.88,0.8,0.88))
-	k.part("taper",at+Vector3.UP*0.37,Vector3(0.86,0.74,0.86),ORANGE,Vector3(PI,0,0))
-	k.cyl(at+Vector3.UP*0.704,0.9,0.14,WOOD)
-	for i in 9:
-		var rot := Vector3(0,i*2.35,0.45+0.12*(i%3))
-		k.part("sphere",at+Vector3.UP*0.78+Basis.from_euler(rot)*Vector3.UP*0.64,
-			Vector3(0.34,1.53,0.17),["4bad69","328453","89cb4d"][i%3],rot)
-	k.finish(self)
+	var plant := preload("res://art/props/potted_plant_01.glb").instantiate()
+	add_child(plant)
+	plant.position = at
+	plant.scale = Vector3.ONE*1.31
+	Contact.add(self,at+Vector3.UP*0.008,1.33,1.33)
 
 func _register():
 	var p := L.COUNTER
 	body(p+Vector3.UP*0.55,Vector3(1.36,1.12,3.51),"till")
 	body(p+Vector3(0.49,1.39,1.21),Vector3(0.45,0.54,0.91),"till")
-	k.box(Vector3(0,0.5,0),Vector3(1.24,0.96,3.35),TEAL)
+	k.box(Vector3(0,0.5,0),Vector3(1.24,0.96,3.35),"454e50")
+	Contact.add(self,p+Vector3.UP*0.009,2.46,4.62)
+	for dx in [-0.628,0.628]:
+		surface(p+Vector3(dx,0.533,0),Vector3(3.28,0.595,0.027),"oak_veneer_01","bca689",Vector2(1.961,0.442),Vector3(0,PI/2,0))
+	for dx in [-0.613,0.338]:
+		k.box(Vector3(dx,1.061,0),Vector3(0.055,0.118,3.453),"b2b5b2")
+		for z in [-1.54,-0.814,0.817,1.542]:
+			k.cyl(Vector3(dx,1.122,z),0.022,0.007,INK)
+	for side in [-1,1]:
+		k.cyl(Vector3(-0.141,1.017,side*1.657),0.067,0.891,"808984",Vector3(0,0,PI/2))
 	k.box(Vector3(0,0.15,0),Vector3(1.26,0.14,3.37),INK)
-	k.box(Vector3(0,0.93,0),Vector3(1.36,0.18,3.51),WOOD)
+	k.box(Vector3(0,0.93,0),Vector3(1.36,0.18,3.51),"9d9f9e")
 	k.box(Vector3(-0.141,1.025,0),Vector3(0.88,0.04,3.34),INK)
 	for z in range(-7,8):
-		k.box(Vector3(-0.14,1.047,z*0.229),Vector3(0.88,0.007,0.013),"356073")
+		k.box(Vector3(-0.14,1.047,z*0.229),Vector3(0.88,0.007,0.013),"3d4143")
 	k.box(Vector3(-0.12,1.078,0),Vector3(0.77,0.064,0.61),"acbaba")
 	k.box(Vector3(-0.12,1.113,0),Vector3(0.63,0.02,0.5),"233848")
 	k.box(Vector3(-0.12,1.129,0),Vector3(0.55,0.01,0.024),"ff5446")
@@ -221,12 +277,17 @@ func _register():
 	for i in 3:
 		for j in 4:
 			k.box(Vector3(0.43+0.081*i,1.116,0.486+j*0.09),Vector3(0.063,0.018,0.07),MINT if j==3 else LIGHT)
+	k.box(Vector3(-0.49,1.161,-0.417),Vector3(0.072,0.21,0.069),INK)
+	k.box(Vector3(-0.49,1.307,-0.417),Vector3(0.119,0.249,0.201),INK,Vector3(0,0,0.274))
+	k.box(Vector3(-0.556,1.339,-0.417),Vector3(0.019,0.147,0.139),"64b2a1",Vector3(0,0,0.274))
+	k.box(Vector3(0.582,1.608,1.21),Vector3(0.015,0.057,0.735),"45706c")
 	k.finish(self,p)
+	label3(p+Vector3(0.595,1.61,1.21),"КАССА    03       /       ИТОГО",0.031,LIGHT,PI/2)
 	labels.append(label3(p+Vector3(0.583,1.46,1.21),"0 ₽",0.159,MINT,PI/2))
-	label3(p+Vector3(-0.631,0.55,0),"КАССА   01",0.26,LIGHT,-PI/2)
+	label3(p+Vector3(-0.646,0.55,0),"КАССА   03",0.26,LIGHT,-PI/2)
 	for i in 6:
-		k.cyl(L.queue_point(i)+Vector3.UP*0.014,0.54,0.008,TEAL)
-		k.cyl(L.queue_point(i)+Vector3.UP*0.021,0.42,0.006,"c2e8dd")
+		for side in [-1,1]:
+			k.box(L.queue_point(i)+Vector3(0.079*side,0.012,0),Vector3(0.171,0.008,0.042),"ab854b",Vector3(0,side*0.5,0))
 	k.finish(self)
 
 func _dock():
@@ -248,42 +309,121 @@ func _dock():
 			k.box(p+Vector3(0,0.017,dx),Vector3(0.98,0.018,0.04),"fff4c4")
 	for i in 14:
 		k.box(Vector3(5.55,0.016,-13.12+i*0.365),Vector3(0.42,0.021,0.19),ORANGE,Vector3(0,0.42,0))
-	for i in 4:
-		k.box(Vector3(8.35,0.055+0.105*i,-12.55),Vector3(2.36,0.096,1.4),WOOD)
+	for i in 2:
+		var base := Vector3(8.35,0.03+i*0.198,-12.55)
+		for x in [-1.049,0,1.049]:
+			k.box(base+Vector3(x,0.071,0),Vector3(0.132,0.132,1.389),"9f7753")
+		for z in range(-4,5):
+			k.box(base+Vector3(0,0.151,z*0.156),Vector3(2.36,0.034,0.132),"c29b70" if z%2 else "b78d64")
+			for x in [-1.049,0,1.049]: k.cyl(base+Vector3(x,0.17,z*0.156),0.016,0.005,"665846")
 	body(Vector3(8.35,0.21,-12.55),Vector3(2.36,0.42,1.4))
-	for x in [7.6,8.4,9.2]:
-		k.box(Vector3(x,0.42,-12.55),Vector3(0.09,0.018,1.4),"966d4a")
+	for x in [-1.411,5.918]:
+		k.box(Vector3(x,1.723,-13.1),Vector3(0.221,3.373,0.275),INK)
+		for i in 5: k.box(Vector3(x,0.174+i*0.26,-12.953),Vector3(0.211,0.113,0.028),ORANGE)
+	for z in [-9.15,-11.2]:
+		k.box(Vector3(-1.633,3.12,z),Vector3(0.211,0.382,0.26),"687778")
+	for y in [3.51,3.632]:
+		k.cyl(Vector3(-1.579,y,-10.691),0.084,5.44,"899193",Vector3(PI/2,0,0))
 	k.finish(self)
+
+var finishes := {}
+func surface(at:Vector3,size:Vector3,key:String,tint:String,repeat:Vector2,rot:=Vector3.ZERO) -> MeshInstance3D:
+	var id := key+tint+str(repeat)
+	if not finishes.has(id):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(tint)
+		m.roughness = 0.63
+		m.metallic_specular = 0.16
+		m.uv1_scale = Vector3(repeat.x,repeat.y,1)
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		var path := "res://art/surfaces/"+key
+		m.albedo_texture = load(path+"_diff_1k.jpg")
+		if key=="oak_veneer_01":
+			m.roughness_texture = load(path+"_arm_1k.jpg")
+			m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+		finishes[id] = m
+	var node := MeshInstance3D.new()
+	node.mesh = BoxMesh.new()
+	node.mesh.size = size
+	node.material_override = finishes[id]
+	node.position = at
+	node.rotation = rot
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(node)
+	return node
+
+func light_at(p:Vector3,hue:String,power:float,radius:float):
+	var lamp := OmniLight3D.new()
+	lamp.light_color = Color(hue)
+	lamp.light_energy = power
+	lamp.omni_range = radius
+	lamp.omni_attenuation = 1.24
+	lamp.position = p
+	add_child(lamp)
 
 func rack(i:int):
 	var at:Vector3 = L.RACKS[i]
-	var cold := i==8 or i==9
-	var trim:String = "45c0ed" if cold else [TEAL,ORANGE][i%2]
+	var cold := i in [8,9]
+	var shell := "323b40" if cold else "c3c6c4"
+	var rail := "192327"
 	var h := 2.45 if cold else 2.18
 	var collider := body(at+Vector3.UP*h/2,Vector3(2.82,h,0.94),"rack",i)
-	k.box(Vector3(0,0.097,0),Vector3(2.7,0.18,0.81),INK)
-	k.box(Vector3(0,h/2,-0.395),Vector3(2.79,h,0.117),"a0d4de" if cold else "e3daca")
-	for x in [-1.354,1.354]:
-		k.box(Vector3(x,h/2,0),Vector3(0.105,h,0.92),INK if cold else WOOD)
-		k.box(Vector3(x,h/2,0.462),Vector3(0.112,h,0.055),trim)
-		for j in 5:
-			k.box(Vector3(x*1.04,0.39+j*0.334,0),Vector3(0.03,0.125,0.98),trim if j%2 else LIGHT,Vector3(0.25,0,0))
-	for j in 4:
-		var height := L.BASE+j*L.PITCH
-		k.box(Vector3(0,height-0.058,0),Vector3(2.65,0.116,0.93),LIGHT)
-		k.box(Vector3(0,height-0.058,0.455),Vector3(2.65,0.102,0.032),trim)
-		for x in [-0.82,0,0.82]:
-			k.box(Vector3(x,height-0.058,0.477),Vector3(0.317,0.095,0.015),"fff4bb")
-			if x!=0:
-				for bar in 5:
-					k.box(Vector3(x-0.095+bar*0.038,height-0.058,0.487),Vector3(0.013+0.012*(bar%2),0.055,0.008),INK)
-		price_tags.append(label3(at+Vector3(0,height-0.058,0.49),"",0.082,INK))
+	k.box(Vector3(0,0.086,0),Vector3(2.721,0.16,0.825),rail)
+	k.box(Vector3(0,0.191,0),Vector3(2.79,0.104,0.923),shell)
+	k.box(Vector3(0,h/2,-0.397),Vector3(2.788,h,0.123),"647782" if cold else "969b99")
+	for x in [-1.365,0.0,1.365]:
+		k.box(Vector3(x,1.125,-0.31),Vector3(0.048,2.035,0.058),shell)
+		for j in 17:
+			k.box(Vector3(x,0.319+0.107*j,-0.277),Vector3(0.016,0.051,0.009),"434d4f")
+	for side in [-1,1]:
+		var x:float = 1.366*side
+		k.box(Vector3(x,h/2,0),Vector3(0.078,h,0.921),shell)
+		k.box(Vector3(x,h/2,0.455),Vector3(0.083,h,0.029),rail)
+		k.box(Vector3(x*1.03,h/2,0),Vector3(0.018,h-0.18,0.793),"273033" if cold else "aaaca7")
+		for y in [0.18,h-0.18]:
+			for z in [-0.32,0.32]:
+				k.cyl(Vector3(x*1.039,y,z),0.032,0.009,rail,Vector3(0,0,PI/2))
+	for row in 4:
+		var y := L.BASE+row*L.PITCH
+		# Occlusion at folds in the metal. All gradients share the rack surface.
+		var back := Color("778b97" if cold else "a0a5a3")
+		var edge := back.darkened(0.32)
+		k.gradient_panel(Vector3(0,y,-0.334),Vector3.UP*0.108,2.69,edge,back)
+		k.gradient_panel(Vector3(0,y+0.108,-0.334),Vector3.UP*0.174,2.69,back,back)
+		k.gradient_panel(Vector3(0,y+0.282,-0.334),Vector3.UP*0.145,2.69,back,edge)
+		var enamel := Color("cad8dd" if cold else "dbdcd7")
+		k.box(Vector3(0,y-0.02,0),Vector3(2.704,0.036,0.926),enamel)
+		k.gradient_panel(Vector3(0,y,0.463),Vector3.FORWARD*0.797,2.704,enamel,enamel.darkened(0.33))
+		k.box(Vector3(0,y-0.043,0.459),Vector3(2.693,0.085,0.028),rail)
+		k.box(Vector3(0,y-0.043,0.475),Vector3(2.657,0.058,0.008),"374144")
+		k.box(Vector3(0,y-0.005,0.475),Vector3(2.687,0.008,0.012),shell)
+		for x in [-1.29,0,1.29]:
+			k.box(Vector3(x,y-0.078,-0.026),Vector3(0.025,0.071,0.652),"818886",Vector3(-0.068,0,0))
+		k.box(Vector3(0,y-0.044,0.481),Vector3(0.335,0.081,0.009),"fbf9ed")
+		k.box(Vector3(-0.146,y-0.044,0.488),Vector3(0.039,0.08,0.006),"dd9c43")
+		for j in 9:
+			k.box(Vector3(0.076+j*0.009,y-0.044,0.489),Vector3(0.002+0.003*(j%3),0.046,0.003),rail)
+		price_tags.append(label3(at+Vector3(-0.031,y-0.043,0.492),"",0.069,"121b1f"))
 	if cold:
-		for x in [-1.26,1.26]:
-			k.box(Vector3(x,1.18,0.29),Vector3(0.04,1.88,0.056),"ecffff")
-		k.box(Vector3(0,2.264,0),Vector3(2.84,0.374,0.95),INK)
-		label3(at+Vector3(0,2.26,0.486),"✳   ХОЛОД   ✳",0.23,"b4f7ff")
+		k.box(Vector3(0,2.269,0),Vector3(2.81,0.375,0.947),rail)
+		for y in range(5): k.box(Vector3(0,2.335+0.024*y,0.473),Vector3(2.67,0.009,0.008),"596068")
+		for x in [-1.271,1.271]:
+			k.box(Vector3(x,1.182,0.377),Vector3(0.03,1.91,0.036),"e1ffff")
+		for x in [-0.64,0.64]:
+			_glass(at+Vector3(x,1.19,0.466),Vector3(1.267,1.805,0.01))
+			for y in [0.964,1.484]:
+				k.box(Vector3(x*0.52,y,0.509),Vector3(0.03,0.035,0.085),"626b6c")
+			k.cyl(Vector3(x*0.52,1.224,0.554),0.031,0.594,"bdc8c9")
+		label3(at+Vector3(0,2.214,0.481),"ОХЛАЖДЁННЫЕ   •   +4 °C" if i==8 else "МОРОЗИЛЬНАЯ   •   −18 °C",0.129,"eefcff")
+		light_at(at+Vector3(0,1.78,0.613),"b8e3ff",0.36,2.71)
 	else:
-		k.box(Vector3(0,h-0.053,0),Vector3(2.84,0.11,0.95),trim)
-	rack_nodes.append({"visual":k.finish(self,at),"body":collider})
+		k.box(Vector3(0,2.139,0),Vector3(2.811,0.082,0.929),shell)
+		k.box(Vector3(0,2.128,0.472),Vector3(2.802,0.039,0.012),rail)
+	var visual := k.finish(self,at)
+	Contact.add(visual,Vector3.UP*0.009,3.72,1.72)
+	if not cold:
+		for side in [-1,1]:
+			var panel := surface(at+Vector3(1.423*side,h/2,0),Vector3(0.781,h-0.218,0.024),"oak_veneer_01","d5c6b0",Vector2(0.487,1.1),Vector3(0,PI*0.5,0))
+			panel.reparent(visual)
+	rack_nodes.append({"visual":visual,"body":collider})
 	built += 1

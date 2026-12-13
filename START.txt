@@ -1,4 +1,4 @@
-MEGA RETAIL TOGETHER   /   ПРОТОТИП 0.1
+MEGA RETAIL TOGETHER   /   ВЕРСИЯ 0.2
 Windows x64   •   Godot 4.7.2   •   OpenGL 3.3
 
 Извлеките всё содержимое архива в одну папку.

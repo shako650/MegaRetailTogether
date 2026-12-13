@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mega Retail Together · сравнение графики</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;padding:clamp(12px,3vw,42px);max-width:1364px;background:#111a20;color:#f5f4ed;font:16px/1.5 system-ui,sans-serif}
+header,footer,.controls{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font-size:clamp(22px,3vw,34px);line-height:1.15;letter-spacing:-.03em;margin:0}
+small{font-size:13px;color:#a6bcbe}
+select,button{padding:10px 15px;border-radius:6px;border:0;background:#2c414b;color:inherit;font:inherit;cursor:pointer}
+select{max-width:100%;background:#eef1ef;color:#142327}
+button:hover{background:#386863}
+.stage{position:relative;aspect-ratio:16/9;overflow:hidden;margin:20px auto;background:#1f3139;--wipe:50%}
+img{display:block;width:100%;height:auto;position:absolute;inset:0}
+#old{clip-path:inset(0 calc(100% - var(--wipe)) 0 0)}
+#line{position:absolute;background:#ffbc69;width:2px;top:0;bottom:0;left:var(--wipe);box-shadow:0 0 3px #162026}
+input{flex:1;accent-color:#ffc37b;cursor:ew-resize}
+a{color:#ffd090}
+footer{margin-top:20px;border-top:1px solid #344850;padding-top:16px}
+[hidden]{display:none}
+</style>
+<header>
+<div><h1>Mega Retail Together</h1><small>Кадры Godot 4.7.2  ·  1280 × 720  ·  Compatibility</small></div>
+<select id="view" aria-label="Ракурс"></select>
+</header>
+<div class="stage">
+<img id="current" alt="Версия 0.2">
+<img id="old" alt="Версия 0.1">
+<div id="line"></div>
+</div>
+<div class="controls" id="controls">
+<button id="before">v0.1</button>
+<input type="range" min="0" max="100" value="50" aria-label="Доля кадра v0.1 слева">
+<button id="after">v0.2</button>
+</div>
+<footer>
+<small id="hint">Переместите разделитель ползунком или нажмите номер версии.</small>
+<div><a id="first">PNG v0.1</a>　<a id="second">PNG v0.2</a></div>
+</footer>
+<script>
+const pair={store:'Зал',stock:'Выкладка',queue:'Очередь',checkout:'Касса',dock:'Зона разгрузки',menu:'Главное меню',tablet:'Закупки',price:'Цены',upgrades:'Развитие',settings:'Настройки',report:'Итоги дня'};
+const extra={aisle:'Проход',customers:'Покупатели',freezers:'Витрины',groceries:'Бакалея и соки',liquids:'Напитки и бытовая химия',departments:'Товары для дома и игрушки',home:'Дом и досуг'};
+const byId=id=>document.getElementById(id);
+const view=byId('view'),range=document.querySelector('input'),stage=document.querySelector('.stage');
+for(const [list,title] of [[pair,'Сравнение версий'],[extra,'Дополнительные кадры 0.2']]){
+ const group=document.createElement('optgroup');
+ group.label=title;
+ for(const [file,caption] of Object.entries(list)) group.append(new Option(caption,file));
+ view.append(group);
+}
+function display(){
+ const file=view.value+'.png',both=Object.hasOwn(pair,view.value);
+ byId('current').src=file;
+ byId('second').href=file;
+ for(const id of ['line','old','controls','first']) byId(id).hidden=!both;
+ if(both){
+  byId('old').src='v0.1/'+file;
+  byId('first').href='v0.1/'+file;
+ }
+ byId('hint').textContent=both?'Переместите разделитель ползунком или нажмите номер версии.':'Дополнительный ракурс версии 0.2';
+}
+function wipe(n){range.value=n;stage.style.setProperty('--wipe',n+'%');}
+byId('before').onclick=()=>wipe(100);
+byId('after').onclick=()=>wipe(0);
+range.oninput=()=>wipe(range.value);
+view.onchange=display;
+display();
+</script>
+</html>

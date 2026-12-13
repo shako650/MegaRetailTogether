@@ -74,3 +74,42 @@ func finish(parent:Node,at:=Vector3.ZERO) -> MeshInstance3D:
 	obj.position = at
 	parent.add_child(obj)
 	return obj
+
+# Cross sections are [height, width, depth?, x?, z?]. Duplicate a ring to
+# separate normals at a crease. All dimensions are local metres.
+func loft(profile:Array,paint:Variant,segments:=16,power:=1.0):
+	var color:Color = paint if paint is Color else Color(paint)
+	var start := vertices.size()
+	for j in profile.size():
+		var r:Array = profile[j]
+		for i in segments:
+			var a := i*TAU/segments
+			var x := sin(a)
+			var z := cos(a)
+			var depth:float = r[2] if r.size()>2 else r[1]
+			var center := Vector3(r[3] if r.size()>3 else 0,r[0],r[4] if r.size()>4 else 0)
+			vertices.append(center+Vector3(signf(x)*pow(absf(x),power)*r[1]*0.5,0,signf(z)*pow(absf(z),power)*depth*0.5))
+			normals.append(Vector3.ZERO)
+			colors.append(color)
+	for j in profile.size()-1:
+		for i in segments:
+			var a := start+j*segments+i
+			var b := start+j*segments+(i+1)%segments
+			var c := a+segments
+			var d := b+segments
+			var n := (vertices[b]-vertices[a]).cross(vertices[c]-vertices[a]).normalized()
+			if n.length_squared()<0.1: continue
+			for v in [a,b,c,d]: normals[v] += n
+			indices.append_array(PackedInt32Array([a,c,b,b,c,d]))
+	for i in range(start,vertices.size()):
+		normals[i] = normals[i].normalized() if normals[i].length_squared()>0.0001 else Vector3.UP
+
+# A folded-metal face. Width runs along X, rise sets the other edge.
+func gradient_panel(origin:Vector3,rise:Vector3,width:float,low:Color,high:Color):
+	var i := vertices.size()
+	var right := Vector3.RIGHT*width*0.5
+	var n := right.cross(rise).normalized()
+	vertices.append_array(PackedVector3Array([origin-right,origin+right,origin-right+rise,origin+right+rise]))
+	normals.append_array(PackedVector3Array([n,n,n,n]))
+	colors.append_array(PackedColorArray([low,low,high,high]))
+	indices.append_array(PackedInt32Array([i,i+2,i+1,i+1,i+2,i+3]))
