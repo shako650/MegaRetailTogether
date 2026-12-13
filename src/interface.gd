@@ -12,6 +12,9 @@ const SEA = "376963"
 const SUN = "f3bf80"
 const LINE = "dce3e6"
 const NIGHT = "111c24e6"
+const HUD_PAPER = "f5ecdafa"
+const HUD_BORDEAUX = "713b39"
+const HUD_MUTED = "61574d"
 const LOGO = preload("res://art/cart.svg")
 
 signal command(action:String, arg:Variant, extra:Variant)
@@ -29,10 +32,9 @@ var ttl := 0.0
 var money:Label
 var clock:Label
 var state:Label
-var order:Label
-var fill:Label
-var shelf_meter:Panel
-var order_meter:Panel
+var phase_badge:Panel
+var stock_alert:Panel
+var stock_alert_text:Label
 var objective:Label
 var bag:Label
 var hint:Label
@@ -126,18 +128,26 @@ func _logo(parent:Control,x:float,y:float,sz:float):
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	attach(parent,icon,Rect2(x,y,sz,sz))
 
+func _hud_card(node:Panel, border:String):
+	var style := skin(HUD_PAPER,6,3)
+	style.set_border_width_all(1)
+	style.border_color = Color(border)
+	node.add_theme_stylebox_override("panel",style)
+
 func _hud():
-	var left := panel(hud,Rect2(24,22,338,68),NIGHT,6,0,0,5)
-	panel(left,Rect2(0,0,4,68),SUN,2)
-	money = label(left,"",Rect2(20,1,160,40),25,MILK,true)
-	clock = label(left,"",Rect2(21,36,184,24),15,"c0cdd3")
-	state = label(left,"",Rect2(166,10,153,46),16,SUN,true,2)
-	var right := panel(hud,Rect2(-338,22,314,79),NIGHT,6,1,0,5)
-	fill = label(right,"",Rect2(17,4,283,26),16,MILK,true)
-	order = label(right,"",Rect2(17,45,282,27),15,"d2dbe0")
-	for x in [17,164]: panel(right,Rect2(x,34,132,4),"4d585e",2)
-	shelf_meter = panel(right,Rect2(17,34,132,4),SUN,2)
-	order_meter = panel(right,Rect2(164,34,132,4),"88beac",2)
+	var left := panel(hud,Rect2(24,22,280,72),HUD_PAPER,6)
+	_hud_card(left,HUD_BORDEAUX)
+	panel(left,Rect2(13,15,3,42),HUD_BORDEAUX,1)
+	money = label(left,"",Rect2(24,4,239,36),26,HUD_BORDEAUX,true)
+	clock = label(left,"",Rect2(25,41,131,25),15,HUD_MUTED)
+	phase_badge = panel(left,Rect2(163,42,103,23),"ece0c8",5)
+	state = label(phase_badge,"",Rect2(0,0,103,23),13,HUD_MUTED,true,1)
+	stock_alert = panel(hud,Rect2(-332,22,308,70),HUD_PAPER,6,1)
+	_hud_card(stock_alert,"8a543e")
+	panel(stock_alert,Rect2(14,15,3,40),"8a543e",1)
+	label(stock_alert,"ТОРГОВЫЙ ЗАЛ",Rect2(25,7,268,22),13,HUD_BORDEAUX,true)
+	stock_alert_text = label(stock_alert,"",Rect2(25,30,268,31),15,INK)
+	stock_alert.hide()
 	var bottom := panel(hud,Rect2(24,-66,446,42),NIGHT,16,0,1)
 	objective = label(bottom,"",Rect2(16,0,424,42),15,MILK)
 	var keys := panel(hud,Rect2(-333,-66,309,42),NIGHT,16,1,1)
@@ -147,8 +157,8 @@ func _hud():
 	hint = label(prompt,"",Rect2(0,0,666,70),17,MILK,true,1)
 	var hand := panel(hud,Rect2(-329,-151,299,58),NIGHT,16,1,1)
 	bag = label(hand,"",Rect2(0,0,299,58),16,AQUA,true,1)
-	till = panel(hud,Rect2(-338,109,314,139),NIGHT,18,1)
-	receipt = label(till,"",Rect2(17,9,282,122),18,MILK,true)
+	till = panel(hud,Rect2(-332,22,308,128),NIGHT,6,1)
+	receipt = label(till,"",Rect2(16,6,277,116),17,MILK,true)
 	dot = panel(hud,Rect2(-3,-3,6,6),MILK,5,0.5,0.5,4)
 
 func context(value:String,focus:bool):
@@ -158,7 +168,7 @@ func context(value:String,focus:bool):
 
 func time_text() -> String:
 	var minutes := int(model.s.minutes)
-	return "День %d    ·    %02d:%02d" % [model.s.day,minutes/60,minutes%60]
+	return "День %d  ·  %02d:%02d" % [model.s.day,minutes/60,minutes%60]
 
 func status() -> String:
 	if model.s.relax and model.s.phase=="prep": return "Сортировка"
@@ -168,18 +178,31 @@ func update_hud():
 	var s:Dictionary = model.s
 	var stats:Dictionary = model.metrics()
 	money.text = "%d ₽" % s.cash
-	state.text = status()
+	var phase_text := status()
+	if state.text != phase_text:
+		state.text = phase_text
+		var badge_color := "dce6d4" if s.phase=="open" else "ece0c8"
+		var badge_ink := "2f513d" if s.phase=="open" else HUD_MUTED
+		phase_badge.add_theme_stylebox_override("panel",skin(badge_color,5))
+		state.add_theme_color_override("font_color",Color(badge_ink))
 	clock.text = time_text()
-	shelf_meter.size.x = 1.32*stats.fill
-	order_meter.size.x = 1.32*stats.order
-	fill.text = "Полки  %d%%           Порядок  %d%%" % [stats.fill,stats.order]
-	order.text = "Не на месте  %d     ·     На полу  %d" % [stats.wrong,stats.loose]
+	var alert := ""
+	if stats.wrong>0 and stats.loose>0:
+		alert = "Не на месте: %d  ·  На полу: %d" % [stats.wrong,stats.loose]
+	elif stats.wrong>0:
+		alert = "Товары не на месте: %d" % stats.wrong
+	elif stats.loose>0:
+		alert = "Товары на полу: %d" % stats.loose
+	elif stats.fill<=40 and not s.relax and s.phase=="open":
+		alert = "Мало товаров на полках"
 	var h:Dictionary = model.hand()
 	bag.get_parent().visible = not h.is_empty()
 	if h:
 		bag.text = ("Коробка  ×%d" % h.items.size() if h.box else "В руках")+"\n"+model.goods[h.items[0]].title
 	var g:Dictionary = model.front()
 	till.visible = not g.is_empty()
+	stock_alert.visible = not till.visible and alert!=""
+	stock_alert_text.text = alert
 	if g:
 		var next := "Готово к оплате" if g.scanned==g.cart.size() else str(model.goods[g.cart[g.scanned].sku].title)
 		receipt.text = "КАССА    ·    В очереди  %d\n%s\nВ чеке      %d из %d\nК оплате   %d ₽" % [s.queue.size(),next,g.scanned,g.cart.size(),model.receipt(g)]
