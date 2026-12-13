@@ -1,0 +1,68 @@
+name: Windows x64
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  prototype:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GODOT_VERSION: "4.7.2"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install official Godot and matching Windows templates
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          tag="$GODOT_VERSION-stable"
+          base="https://github.com/godotengine/godot-builds/releases/download/$tag/Godot_v$tag"
+          curl -fsSL --retry 4 "${base}_linux.x86_64.zip" -o editor.zip
+          curl -fsSL --retry 4 "${base}_export_templates.tpz" -o templates.tpz
+          echo "9aa00f7a605200940bce3027a567b782f49bd8e940dd06ae9e987bd65aee1b1467edd56ed84fcdcbdd44354bf613bdbb4e5d2913e925850368e150c59ed54c65  editor.zip" | sha512sum -c -
+          echo "ca4d71c4d7b81dfc15d1a98baa07534aa95b03fdda78a0075b06672e1648d2e5f40980c9adc28d23e1b92e732ee7bf3461997aa804af74ec2fcd7a93ccb84079  templates.tpz" | sha512sum -c -
+          mkdir -p bin
+          unzip -q editor.zip -d bin
+          mv "bin/Godot_v${tag}_linux.x86_64" bin/godot
+          chmod +x bin/godot
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          dest="$HOME/.local/share/godot/export_templates/$GODOT_VERSION.stable"
+          mkdir -p "$dest"
+          unzip -jq templates.tpz 'templates/windows*x86_64*.exe' templates/version.txt -d "$dest"
+          bin/godot --version
+      - name: Import, check all scripts, test logic and simulate a day
+        run: bash tests/check.sh
+      - name: Export release and check ZIP
+        run: bash build_windows.sh
+      - name: Upload Windows game
+        uses: actions/upload-artifact@v4
+        with:
+          name: MegaRetailTogether-v0.1-Windows-x64
+          path: build/MegaRetailTogether-v0.1-Windows-x64.zip
+          compression-level: 0
+          if-no-files-found: error
+  verify-windows:
+    needs: prototype
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: MegaRetailTogether-v0.1-Windows-x64
+      - name: Launch the packaged executable on Windows
+        shell: pwsh
+        run: |
+          Expand-Archive -Path MegaRetailTogether-v0.1-Windows-x64.zip -DestinationPath game
+          Push-Location game
+          $run = Start-Process -FilePath .\MegaRetailTogether.exe -ArgumentList '--headless','--quit-after','10','--log-file','startup.log' -PassThru
+          if (-not $run.WaitForExit(60000)) { throw "Startup timed out" }
+          if ($run.ExitCode -ne 0) { throw "Godot exit code $($run.ExitCode)" }
+          $log = Get-Content startup.log -Raw
+          Write-Output $log
+          if ($log -match 'SCRIPT ERROR:|ERROR:|Parse Error:') { throw "Godot startup failed" }
+          Pop-Location
