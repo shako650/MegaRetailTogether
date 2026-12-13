@@ -1,0 +1,44 @@
+name: Capture Ryabina HUD
+on:
+  push:
+    branches: [dot/ryabina-hud-preview]
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      LIBGL_ALWAYS_SOFTWARE: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Godot and Xvfb
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v xvfb-run >/dev/null || ! command -v xauth >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends xvfb xauth
+          fi
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 4 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o editor.zip
+          echo "9aa00f7a605200940bce3027a567b782f49bd8e940dd06ae9e987bd65aee1b1467edd56ed84fcdcbdd44354bf613bdbb4e5d2913e925850368e150c59ed54c65  editor.zip" | sha512sum -c -
+          mkdir -p bin
+          unzip -q editor.zip -d bin
+          mv bin/Godot_v4.7.2-stable_linux.x86_64 bin/godot
+          chmod +x bin/godot
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Render playable shop and checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot --headless --import
+          timeout 300 xvfb-run -a -s '-screen 0 1600x900x24' godot --resolution 1440x810 --audio-driver Dummy -s tests/capture.gd
+          test -s build/visual/store.png
+          test -s build/visual/stock.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MegaRetail-HUD-screenshots
+          path: build/visual/*.png
+          if-no-files-found: error
+          retention-days: 7
