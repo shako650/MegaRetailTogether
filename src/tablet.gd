@@ -37,6 +37,8 @@ var history_index := 0
 var counts:Dictionary
 var quote:Dictionary
 var stocking := false
+var replenishment := false
+var highlighted_sku := ""
 var slide:Tween
 var layer := Control.new()
 var desk := Control.new()
@@ -158,6 +160,8 @@ func _signed(n:int) -> String:
 	return ("+" if n>0 else "")+_money(n)
 
 func go(index:int):
+	replenishment = false
+	highlighted_sku = ""
 	page = index
 	offset = 0
 	cart = false
@@ -175,6 +179,7 @@ func go(index:int):
 func back():
 	if page==HOME: host._cmd("ui","play")
 	elif cart: _cart(false)
+	elif page==REPORT and replenishment: _show_replenishment(false)
 	else: go(HOME)
 
 func _move(index:int):
@@ -241,6 +246,8 @@ func _home():
 	_t("День %d   ·   %s" % [model.s.day,Copy.phase(model.s)],51,139,560,35,22,INK)
 	_t(_money(model.s.cash),777,19,329,56,32,INK,true,2)
 	_end_button()
+	if model.s.phase=="prep" and model.s.history and model.s.history.back().get("demand",{}).get("stock",{}):
+		_b("Пополнить полки",886,143,222,45,_morning_replenishment,WHITE,INK,17,"MorningStock")
 	for i in ORDER.size():
 		var id:int = ORDER[i]
 		var mid := 100+136*i
@@ -260,6 +267,7 @@ func _home():
 			_t(str(badge) if badge<100 else "99+",mid+20,489,32,29,14,WHITE,true,1)
 
 func _category(id:int):
+	highlighted_sku = ""
 	group = id
 	_move(0)
 
@@ -286,6 +294,7 @@ func _items() -> Array:
 	return result
 
 func _product(sku:String,y:float):
+	if sku==highlighted_sku: _box(294,y+1,818,62,"e1ede6",7)
 	_icon(Products.icon(model.goods.keys().find(sku)),301,y+8,35,48)
 	_t(model.goods[sku].title,351,y,250,64,18,INK,true)
 
@@ -446,9 +455,71 @@ func _bank():
 		_t(_signed(entry.value),961,y,150,48,18,ACCENT if entry.value>0 else INK,true,2)
 	_pages(entries.size(),7,938)
 
+func _morning_replenishment():
+	go(REPORT)
+	_show_replenishment(true)
+
+func _show_replenishment(enabled:bool):
+	replenishment = enabled
+	if enabled and history_index==0 and model.s.phase=="prep" and model.s.history:
+		history_index = 1
+	_move(0)
+
+func _open_product(app:int,sku:String):
+	page = app
+	group = model.goods[sku].group
+	highlighted_sku = sku
+	cart = false
+	_move(0)
+
+func _replenishment(row:Dictionary):
+	_t("Пополнение",33,88,380,66,29,INK,true)
+	_b("К продажам",428,101,236,44,_show_replenishment.bind(false),SOFT,INK,17,"Sales")
+	var missing:Dictionary = row.get("demand",{}).get("stock",{})
+	var expensive:Dictionary = row.get("demand",{}).get("price",{})
+	var keys: Array = model.goods.keys().filter(func(sku): return missing.has(sku) or expensive.has(sku))
+	keys.sort_custom(func(a,b):
+		var total_a:int = missing.get(a,0)+expensive.get(a,0)
+		var total_b:int = missing.get(b,0)+expensive.get(b,0)
+		return a<b if total_a==total_b else total_a>total_b
+	)
+	if keys.is_empty():
+		_t("За этот день нет записанных отказов",34,241,1083,92,25,MUTED,false,1)
+		return
+	_t("Товар",36,164,258,37,17,MUTED)
+	_t("Не было",322,164,115,37,17,MUTED,false,1)
+	_t("Дорого",454,164,115,37,17,MUTED,false,1)
+	_t("Полка / запас сейчас",586,164,223,37,17,MUTED,false,1)
+	for i in range(offset*6,mini(keys.size(),offset*6+6)):
+		var sku:String = keys[i]
+		var y := 202+(i%6)*59
+		_box(34,y,1084,1,LINE)
+		_t(model.goods[sku].title,36,y,279,59,18,INK,true)
+		_t(str(missing.get(sku,0)),322,y,115,59,18,INK,false,1)
+		_t(str(expensive.get(sku,0)),454,y,115,59,18,INK,false,1)
+		_t("%d  /  %d" % [counts[sku].shelf,counts[sku].reserve],586,y,223,59,18,INK,false,1)
+		var task:Dictionary = model.replenishment_task(sku) if missing.get(sku,0)>0 else {}
+		if task:
+			var caption := ("Найти сборную коробку" if task.mixed else "Найти коробку") if task.type=="box" else ("Показать полку" if task.type=="fill" else "Найти товар")
+			_b(caption,843,y+8,273,43,host._cmd.bind("locate",task),ACCENT,WHITE,17,"Restock_"+sku)
+		else:
+			var needs_order:bool = missing.get(sku,0)>0 and counts[sku].shelf==0 and counts[sku].reserve==0
+			if needs_order or expensive.get(sku,0)>0:
+				var app := WEB if needs_order else PRICES
+				_b("К поставщику" if needs_order else "Проверить цену",843,y+8,273,43,_open_product.bind(app,sku),SOFT,ACCENT,17,"Restock_"+sku)
+			else:
+				var status := "Есть на полке" if counts[sku].shelf>0 else "Запас уже есть"
+				_t(status,843,y,273,59,17,MUTED,false,1)
+	_t("Отказы — за выбранный день. Остатки обновляются после каждой выкладки.",36,571,815,43,16,MUTED)
+	_pages(keys.size(),6,939,572)
+
 func _report():
 	var row:Dictionary = _period()
-	_t("Результаты продаж",33,88,640,66,29,INK,true)
+	if replenishment:
+		_replenishment(row)
+		return
+	_b("Пополнение",428,101,236,44,_show_replenishment.bind(true),SOFT,ACCENT,17,"Replenishment")
+	_t("Результаты продаж",33,88,384,66,29,INK,true)
 	var sums := [["Выручка",row.revenue],["Себестоимость",row.cost],["Валовая прибыль",row.revenue-row.cost],["Реклама",row.get("advertising",0)],["Прибыль за день",model.operating_profit(row)],["Изменение счёта",model.delta(row)]]
 	_box(32,167,408,380,WHITE,14)
 	for i in sums.size():

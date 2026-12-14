@@ -241,6 +241,25 @@ func supplies() -> Array:
 			result.append({"type":"box","id":id,"sku":obj.items[0],"units":obj.items.size(),"mixed":obj.items.count(obj.items[0])!=obj.items.size(),"point":obj.pos+Vector3.UP*0.52})
 	return result
 
+# Choose a stock task without moving any inventory. Prefer items ready to place
+# over mixed boxes where the player would have to sort other items first.
+func replenishment_task(sku:String) -> Dictionary:
+	if hand():
+		if hand().items[0]==sku:
+			return {"type":"fill","sku":sku}
+		return {}
+	var best := {}
+	var best_depth := 2147483647
+	for task in supplies():
+		var depth:int = s.floor[task.id].items.find(sku)
+		if depth>=0 and depth<best_depth:
+			best = task
+			best_depth = depth
+	if best_depth==0: return best
+	for task in chores():
+		if task.sku==sku: return task
+	return best
+
 # Prefer the nearest matching row. An unlabelled row is a last resort.
 # Never move a unit, accept a wrong label or reserve a slot for the player.
 func facing(sku:String,from:Vector3) -> Dictionary:

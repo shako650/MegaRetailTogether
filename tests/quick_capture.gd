@@ -52,6 +52,8 @@ func _capture():
 	tab.slide.custom_step(1)
 	tab.go(tab.REPORT)
 	await shoot("reports")
+	tab._show_replenishment(true)
+	await shoot("replenishment")
 	tab.go(tab.WEB)
 	await shoot("forecast")
 	quit(1 if failed else 0)
