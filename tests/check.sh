@@ -24,3 +24,4 @@ run_check -s tests/tablet.gd
 run_check -s tests/smoke.gd
 run_check -s tests/economy.gd
 run_check -s tests/checkout.gd
+run_check -s tests/upgrades.gd

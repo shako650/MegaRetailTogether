@@ -24,7 +24,7 @@ func _initialize():
 	_test_breakfast()
 	var m := Store.new()
 	m.rng.seed = 1874
-	check(m.s.cash==1000 and m.goods.size()==30,"start and unique catalog")
+	check(m.s.cash==1000 and m.goods.size()==33,"start and unique catalog")
 	var original := stock(m)
 	check(not m.act("order","bear") and not m.act("order","unknown"),"locked catalog")
 	check(m.act("order","corn") and m.s.cash==964 and stock(m)==original+6,"order")

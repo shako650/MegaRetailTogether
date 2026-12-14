@@ -31,7 +31,10 @@ MEKO|R-04|РОБОТ|5+|246096|fec641|ffffff
 Лесок|Миша|МЯГКАЯ ИГРУШКА|3+|e0ad77|523025|653720
 ТЁПА|КРЯ!|УТЁНОК|1+|f7bc4c|1a4554|963d1b
 VROOM|GT 7|АВТОМОБИЛЬ|4+|972631|fff3c9|ffffff
-KUBI|ЦВЕТА|ПИРАМИДКА|2+|245956|ffd987|ffffff""".splitlines()
+KUBI|ЦВЕТА|ПИРАМИДКА|2+|245956|ffd987|ffffff
+САДЫ|ГРУША|ХОЛОДНЫЙ ЧАЙ|500 мл|305349|f4d276|fff6df
+ТАЛАЯ|ГРЕЙПФРУТ|ГАЗИРОВАННЫЙ|330 мл|9a3946|ffd5bc|ffeed8
+NORD|ЛАТТЕ|КОФЕ СО ЛЬДОМ|330 мл|643829|cce3e5|ffeed2""".splitlines()
 def text(x,y,s,size,col,serif=False,slant=0,space=0):
     family="DejaVu Serif" if serif else "DejaVu Sans"
     return f'<text x="{x}" y="{y}" text-anchor="middle" fill="#{col}" font-size="{size}" font-family="{family}" font-weight="bold" letter-spacing="{space}" transform="rotate({slant} {x} {y})">{s}</text>'
@@ -115,7 +118,7 @@ def art_for(i,b,c):
         a+=circle(180,296,29,'ffce72')
     return a
 
-out='<svg xmlns="http://www.w3.org/2000/svg" width="2160" height="2400">'
+out='<svg xmlns="http://www.w3.org/2000/svg" width="2160" height="2880">'
 for i,line in enumerate(rows):
     brand,title,sub,qty,a,b,c=line.split('|')
     out+=f'<svg x="{i%6*360}" y="{i//6*480}" width="360" height="480" overflow="hidden"><rect width="360" height="480" fill="#{a}"/>'
@@ -125,7 +128,13 @@ for i,line in enumerate(rows):
     if i%4==3:out+=f'<path d="M33 87H327 M33 97H327" stroke="#{b}" stroke-width="3"/>'
     out+=text(180,71,brand,min(64,426//len(brand)), ('ffffff' if i in [0,2,4,8,10,20,22] else a) if i%2==0 else b,i%3!=0,-3 if i%4==2 else 0)
     out+=text(180,159,title,min(58,417//len(title)),c,i in [2,5,6,14,26],-6 if i in [2,5,6,14,26] else 0)
-    out+=art_for(i,b,c)
+    if i==30:
+        out+=path('M183 204Q210 196 218 250C222 282 269 291 254 339C235 387 128 391 108 338C92 285 139 284 144 241Q152 205 183 204','eeca63')+ellipse(203,199,32,12,-32,'97b574')+path('M175 220L158 182L167 179L183 219Z','805328')
+    elif i==31:
+        out+=fruit(166,284,94,True).replace('ffac21','fa867c')+ellipse(260,244,20,47,44,'87aa64')
+    elif i==32:
+        out+=ellipse(180,282,117,86,0,'eee2cf')+circle(180,278,83,'fff6ec')+circle(180,278,69,'c7854a')+path('M180 323 Q82 240 153 240 Q173 240 180 266 Q204 218 225 250 Q245 272 180 323','fff1df')
+    else: out+=art_for(i,b,c)
     out+=text(180,423,sub,min(29,382//len(sub)),c,space=1)+text(180,458,qty,25,b)
     out+='</svg>'
 out+='</svg>'

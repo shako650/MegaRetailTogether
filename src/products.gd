@@ -7,7 +7,7 @@ const WHITE = "f3efdf"
 const METAL = "b9c3c6"
 const DARK = "232932"
 const FACE = Vector3(PI/2,0,0)
-const PAINT = ["d9a442","1c574b","172c47","852923","c37621","402621","321a15","256047","e8782c","96b6cb","ede7d6","6a2c44","224580","a8cdce","e9b9af","8871ae","327772","e9eee9","306769","bc5f42","ecdebd","395564","efca95","343e45","b45629","336386","a97249","ebba3f","af2637","397d73"]
+const PAINT = ["d9a442","1c574b","172c47","852923","c37621","402621","321a15","256047","e8782c","96b6cb","ede7d6","6a2c44","224580","a8cdce","e9b9af","8871ae","327772","e9eee9","306769","bc5f42","ecdebd","395564","efca95","343e45","b45629","336386","a97249","ebba3f","af2637","397d73","8eae65","bf6265","9e694e"]
 var meshes := {}
 var print_mat := StandardMaterial3D.new()
 var label:Vector4
@@ -52,7 +52,7 @@ func _print(mesh:ArrayMesh,i:int):
 		for t in 2:
 			vs.append(p+Vector3(tag_x,label.x+t*label.y,0))
 			ns.append(normal)
-			uv.append(Vector2((i%6+0.012+u*0.976)/6.0,(floorf(i/6.0)+0.011+(1-t)*0.978)/5.0))
+			uv.append(Vector2((i%6+0.012+u*0.976)/6.0,(floorf(i/6.0)+0.011+(1-t)*0.978)/6.0))
 		if j<count:
 			var a := j*2
 			idx.append_array(PackedInt32Array([a,a+1,a+2,a+2,a+1,a+3]))

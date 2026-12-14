@@ -194,7 +194,7 @@ func _menu():
 	label(p,"RETAIL",Rect2(-6,155,438,87),88,MILK,true)
 	panel(p,Rect2(0,261,64,4),SUN,1)
 	label(p,"T O G E T H E R",Rect2(83,241,310,42),25,SUN,true)
-	var saved := FileAccess.file_exists(Store.FILE)
+	var saved := FileAccess.file_exists(Store.FILE) or FileAccess.file_exists(Store.LEGACY_FILE)
 	var first := "Продолжить" if saved else "Новая игра"
 	var second := "Новая игра" if saved else "Продолжить"
 	btn(p,first,Rect2(0,327,353,58),_cmd.bind("continue" if saved else "new",false),SUN,INK,21)
@@ -262,13 +262,13 @@ func _summary(p:Control,y:int,w:int):
 	var s:Dictionary = model.s.stats
 	var rows := [["Покупателей   %d" % s.visits,"Продано   %d шт." % s.sold],
 		["Выручка",Copy.rubles(s.revenue)],["Себестоимость проданного",Copy.rubles(-s.cost)],
-		["Реклама",Copy.rubles(-s.advertising)],["Закупки и развитие",Copy.rubles(-s.purchases-s.investment)],
+		["Реклама и кассир",Copy.rubles(-s.advertising-s.wages)],["Закупки и развитие",Copy.rubles(-s.purchases-s.investment)],
 		["Изменение баланса",Copy.rubles(model.delta(s))],["Прибыль за день",Copy.rubles(model.operating_profit(s))]]
 	for i in rows.size():
 		var line := panel(p,Rect2(34,y+51*i,w-68,46),(MILK if i%2==0 else PAPER) if i!=6 else "cfe4dc",3)
 		label(line,rows[i][0],Rect2(19,0,w-104,46),18,INK,i>=5)
 		label(line,str(rows[i][1]),Rect2(19,0,w-104,46),19,INK,true,2)
-	label(p,"Прибыль учитывает себестоимость проданных товаров и рекламу.",Rect2(36,y+363,w-70,33),15,DIM)
+	label(p,"Прибыль учитывает себестоимость, рекламу и оплату кассира.",Rect2(36,y+363,w-70,33),15,DIM)
 
 func _report():
 	var p := _center(722,722)
@@ -280,4 +280,5 @@ func _report():
 	var stats:Dictionary = model.s.stats
 	label(p,"Не купили, шт.   ·   Нет на полке %d   ·   Выше бюджета %d" % [d.stock,d.price],Rect2(36,503,650,31),17,INK,true)
 	label(p,"Ушли из очереди %d чел.   ·   Оставили корзины на %s" % [stats.get("walkouts",0),Copy.rubles(stats.get("abandoned_value",0))],Rect2(36,539,650,33),17,DIM)
+	label(p,"Касса 2   ·   Чеков %d   ·   Зарплата %s      С торца продано %d шт." % [stats.staff_sales,Copy.rubles(stats.wages),stats.promo_sales],Rect2(36,577,650,33),17,DIM)
 	btn(p,"Следующий день   →",Rect2(35,630,650,60),_cmd.bind("next"),AQUA,INK,21)

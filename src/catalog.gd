@@ -1,7 +1,7 @@
 extends RefCounted
 
-const GROUPS = ["Продукты", "Напитки", "Бытовая химия", "Для дома", "Игрушки"]
-const COLORS = ["ef7949","159db2","8871d9","d59646","e45a8e"]
+const GROUPS = ["Продукты", "Напитки", "Бытовая химия", "Для дома", "Игрушки", "Холодные напитки"]
+const COLORS = ["ef7949","159db2","8871d9","d59646","e45a8e","508460"]
 const UNLOCK = [0,0,180,240,310]
 
 # Stable SKU, name, department, wholesale, recommended retail, silhouette, packaging, accent.
@@ -35,7 +35,10 @@ const ITEMS = [
 	["bear","Мишка",4,12,24,"bear","bc7045","ffdcb1"],
 	["duck","Утёнок",4,6,13,"duck","ffcb32","ee6423"],
 	["car","Машинка",4,10,19,"car","d83153","60d1d9"],
-	["pyramid","Пирамидка",4,7,15,"rings","57bca1","f9b743"]
+	["pyramid","Пирамидка",4,7,15,"rings","57bca1","f9b743"],
+	["tea","Чай с грушей",5,7,14,"bottle","508460","f4d276"],
+	["pink","Грейпфрут",5,6,12,"can","9a3946","ffd5bc"],
+	["latte","Айс-латте",5,9,18,"can","643829","cce3e5"]
 ]
 
 static func create() -> Dictionary:

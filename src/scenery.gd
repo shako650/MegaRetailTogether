@@ -23,6 +23,7 @@ var doors := []
 var price_tags := []
 var built := 0
 var rack_nodes := []
+var fixtures = preload("res://src/fixtures.gd").new()
 
 func body(p:Vector3,size:Vector3,kind:String="",id:int=-1) -> StaticBody3D:
 	var base := StaticBody3D.new()
@@ -95,7 +96,7 @@ func build():
 	_clock(Vector3(-3.8,4.19,8.75),PI)
 	_dock()
 	_plant(Vector3(-9.65,0,7.3))
-	_plant(Vector3(-9.65,0,-6.8))
+	fixtures.build(self)
 	for i in 10:
 		rack(i)
 
@@ -130,12 +131,21 @@ func _shell():
 			k.box(Vector3(side*10.39,2.1,z),Vector3(0.241,4.42,0.244),"ccd0cc")
 		for i in 10:
 			k.box(Vector3(x,3.61-i*0.069,0.55),Vector3(0.393,0.036,16.9),"a3a6a4",Vector3(0,0,side*0.17))
-	_slab(Vector3(-2.75,2.45,-7.85),Vector3(15.85,4.9,0.24),"f8edd6")
+	for segment in [Vector2(-8.85,-3.15),Vector2(-1.55,5.17)]:
+		var x:float = (segment.x+segment.y)*0.5
+		var w:float = segment.y-segment.x
+		_slab(Vector3(x,2.45,-7.85),Vector3(w,4.9,0.24),"f8edd6")
+		surface(Vector3(x,2.45,-7.706),Vector3(w,4.9,0.041),"white_plaster_02","e6e5dc",Vector2(1.5,1.35))
+	for x in [-9.65,-2.35]:
+		_slab(Vector3(x,3.8,-7.85),Vector3(1.6,2.2,0.24),"e6e5dc")
+	_slab(Vector3(-10.65,2.45,-10.65),Vector3(0.3,4.9,5.9),TEAL)
+	_slab(Vector3(-7.12,2.45,-13.6),Vector3(7.23,4.9,0.29),"e0dbca")
+	surface(Vector3(-7.09,-0.009,-10.65),Vector3(6.96,0.032,5.75),"concrete_floor_02","e8e4d7",Vector2(2,1.5))
+	light_at(Vector3(-7.5,3.94,-10.84),"fff8e7",0.58,5.6)
 	_slab(Vector3(9.45,2.45,-7.85),Vector3(2.5,4.9,0.24),TEAL)
 	_slab(Vector3(6.7,3.97,-7.85),Vector3(3.1,1.95,0.24),INK)
 	for x in [5.15,8.25]:
 		k.box(Vector3(x,1.51,-7.77),Vector3(0.18,3.02,0.39),TEAL)
-	surface(Vector3(-2.75,2.45,-7.706),Vector3(15.85,4.9,0.041),"white_plaster_02","e6e5dc",Vector2(4,1.35))
 	surface(Vector3(-2.75,3.455,-7.641),Vector3(15.8,1.42,0.104),"oak_veneer_01","d7b99b",Vector2(8,0.864))
 	for j in 128:
 		k.box(Vector3(-10.58+j*0.123,3.46,-7.582),Vector3(0.015,1.42,0.021),"5c4737")
@@ -300,17 +310,17 @@ func _register():
 	k.finish(self)
 
 func _dock():
-	_slab(Vector3(4.1,2.45,-13.6),Vector3(12,4.9,0.29),INK)
-	for x in [-1.82,10.05]:
+	_slab(Vector3(3.28,2.45,-13.6),Vector3(13.6,4.9,0.29),INK)
+	for x in [-3.46,10.05]:
 		_slab(Vector3(x,2.45,-10.65),Vector3(0.27,4.9,5.85),TEAL)
 	for i in 16:
 		k.box(Vector3(2.25,0.13+0.21*i,-13.37),Vector3(7.2,0.196,0.195),"7a969e")
 	label3(Vector3(2.25,3.95,-13.41),"З О Н А    Р А З Г Р У З К И",0.38)
 	for z in [-9.4,-12.1]:
-		k.box(Vector3(-1.65,2.1,z),Vector3(0.05,1.37,1.91),INK)
-		label3(Vector3(-1.608,2.1,z),"БЛОК  01" if z>-11 else "БЛОК  02",0.32,LIGHT,PI/2)
+		k.box(Vector3(-3.3,2.1,z),Vector3(0.05,1.37,1.91),INK)
+		label3(Vector3(-3.26,2.1,z),"БЛОК  01" if z>-11 else "БЛОК  02",0.32,LIGHT,PI/2)
 	for y in [0.26,0.47,3.8]:
-		k.box(Vector3(1.7,y,-8.01),Vector3(6.88,0.107,0.085),ORANGE if y>0.3 else INK)
+		k.box(Vector3(1.82,y,-8.01),Vector3(6.64,0.107,0.085),ORANGE if y>0.3 else INK)
 	for i in 12:
 		var p := L.dock_point(i)
 		for dx in [-0.477,0.477]:
@@ -330,9 +340,9 @@ func _dock():
 		k.box(Vector3(x,1.723,-13.1),Vector3(0.221,3.373,0.275),INK)
 		for i in 5: k.box(Vector3(x,0.174+i*0.26,-12.953),Vector3(0.211,0.113,0.028),ORANGE)
 	for z in [-9.15,-11.2]:
-		k.box(Vector3(-1.633,3.12,z),Vector3(0.211,0.382,0.26),"687778")
+		k.box(Vector3(-3.28,3.12,z),Vector3(0.211,0.382,0.26),"687778")
 	for y in [3.51,3.632]:
-		k.cyl(Vector3(-1.579,y,-10.691),0.084,5.44,"899193",Vector3(PI/2,0,0))
+		k.cyl(Vector3(-3.22,y,-10.691),0.084,5.44,"899193",Vector3(PI/2,0,0))
 	k.finish(self)
 
 var finishes := {}
@@ -372,7 +382,8 @@ func light_at(p:Vector3,hue:String,power:float,radius:float):
 
 func rack(i:int):
 	var at:Vector3 = L.RACKS[i]
-	var cold := i in [8,9]
+	var first := get_child_count()
+	var cold := i in [8,9,L.COOLER]
 	var shell := "323b40" if cold else "c3c6c4"
 	var rail := "192327"
 	var h := 2.45 if cold else 2.18
@@ -423,7 +434,7 @@ func rack(i:int):
 			for y in [0.964,1.484]:
 				k.box(Vector3(x*0.52,y,0.509),Vector3(0.03,0.035,0.085),"626b6c")
 			k.cyl(Vector3(x*0.52,1.224,0.554),0.031,0.594,"bdc8c9")
-		label3(at+Vector3(0,2.214,0.481),"ОХЛАЖДЁННЫЕ   •   +4 °C" if i==8 else "МОРОЗИЛЬНАЯ   •   −18 °C",0.129,"eefcff")
+		label3(at+Vector3(0,2.214,0.481),"ОХЛАЖДЁННЫЕ   •   +4 °C" if i==8 else ("ПРОХЛАДНЫЕ НАПИТКИ" if i==L.COOLER else "МОРОЗИЛЬНАЯ   •   −18 °C"),0.129,"eefcff")
 		light_at(at+Vector3(0,1.78,0.613),"b8e3ff",0.36,2.71)
 	else:
 		k.box(Vector3(0,2.139,0),Vector3(2.811,0.082,0.929),shell)
@@ -434,5 +445,14 @@ func rack(i:int):
 		for side in [-1,1]:
 			var panel := surface(at+Vector3(1.423*side,h/2,0),Vector3(0.781,h-0.218,0.024),"oak_veneer_01","d5c6b0",Vector2(0.487,1.1),Vector3(0,PI*0.5,0))
 			panel.reparent(visual)
-	rack_nodes.append({"visual":visual,"body":collider})
+	if i==L.PROMO:
+		k.box(at+Vector3(0,2.36,0),Vector3(2.8,0.41,0.13),CHERRY)
+		for side in [-1,1]:
+			k.box(at+Vector3(side*1.36,1.16,0.49),Vector3(0.06,2.23,0.04),CHERRY)
+		k.finish(self)
+		label3(at+Vector3(0,2.36,0.08),"ВЫБОР НЕДЕЛИ",0.2,CREAM)
+		label3(at+Vector3(0,2.36,-0.08),"ВЫБОР НЕДЕЛИ",0.2,CREAM,PI)
+	var nodes := []
+	for j in range(first,get_child_count()): nodes.append(get_child(j))
+	rack_nodes.append({"visual":visual,"body":collider,"nodes":nodes})
 	built += 1

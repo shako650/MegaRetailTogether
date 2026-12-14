@@ -34,6 +34,28 @@ static func describe(model,hit:Dictionary) -> Dictionary:
 		title = model.goods[h.items[0]].title
 		meta = package(h.items) if box else ""
 	match kind:
+		"second":
+			if not h:
+				title = "Касса 2"
+				meta = "Кассир до "+clock(model.s.stats.staff_until) if model.staffed() else "Наём через планшет · Развитие"
+		"pushing":
+			title = "Грузовая тележка"
+			actions = [["E","Оставить здесь"]]
+		"bay":
+			var address:String = model.Equipment.address(hit.id)
+			if not h: title = "Свободная ячейка "+address
+			elif box: actions = [["ЛКМ","В ячейку "+address]]
+			else: alert = "Здесь хранятся коробки"
+		"cart":
+			if not h:
+				title = "Грузовая тележка · %d / 3" % hit.count
+				if hit.count:
+					meta = model.goods[model.s.floor[hit.id].items[0]].title
+					actions.append(["ЛКМ","Снять верхнюю"])
+				actions.append(["E","Везти"])
+			elif hit.count>=3: alert = "Тележка заполнена"
+			elif box: actions = [["ЛКМ","На тележку"]]
+			else: alert = "Поставьте коробку"
 		"floor":
 			var item:Dictionary = model.s.floor[hit.id]
 			title = model.goods[item.items[0]].title
@@ -65,6 +87,8 @@ static func describe(model,hit:Dictionary) -> Dictionary:
 			if not box: actions = [["E","Открыть планшет"]]
 		_:
 			match hit.get("reason",""):
+				"one": alert = "На торце можно выставить только один вид товара"
+				"drinks": alert = "В этот холодильник ставят только напитки"
 				"back": alert = "Подойдите с другой стороны"
 				"full": alert = "Стеллаж заполнен"
 	if h:

@@ -9,28 +9,39 @@ var styles := {}
 
 var recoveries := 0
 
+var region := NavigationRegion3D.new()
+var layout_key := -1
+
 func _ready():
+	add_child(region)
+	# The room can be installed and loaded in one frame. Commit this small grid synchronously.
+	NavigationServer3D.map_set_use_async_iterations(get_world_3d().navigation_map,false)
+	NavigationServer3D.region_set_use_async_iterations(region.get_rid(),false)
+	rebuild({})
+
+func rebuild(up:Dictionary):
+	if layout_key==hash(up): return
+	layout_key = hash(up)
 	# Share exact vertices between walkable grid cells. No runtime mesh baking required.
 	var nav := NavigationMesh.new()
 	var verts := PackedVector3Array()
 	var faces := []
 	var step := 0.5
-	for iz in 37:
+	for iz in 50:
 		for ix in 43:
-			var p := Vector3(-10.5+ix*step,0,-7.0+iz*step)
+			var p := Vector3(-10.5+ix*step,0,-13.5+iz*step)
 			var n := verts.size()
 			verts.append(p)
 			if ix==0 or iz==0: continue
 			var c := p-Vector3(0.25,0,0.25)
 			var entrance := c.z>=8.25 and absf(c.x-2)<1.17
-			if entrance or (c.z<8.5 and L.walkable(c,0.53)):
+			var public_area := c.z> -7.5 or (up.has("sales") and c.x< -3.58)
+			if entrance or (public_area and c.z<8.5 and L.walkable(c,0.42,up)):
 				faces.append(PackedInt32Array([n-44,n-43,n,n-1]))
 	nav.vertices = verts
 	for face in faces:
 		nav.add_polygon(face)
-	var region := NavigationRegion3D.new()
 	region.navigation_mesh = nav
-	add_child(region)
 
 func _spawn(g:Dictionary):
 	var torso := Shopper.new()
@@ -85,9 +96,9 @@ func advance(model,dt:float):
 			var yaw := PI if g.mode=="shop" else (0.0 if g.mode=="queue" else PI/2)
 			obj.rotation.y = lerp_angle(obj.rotation.y,yaw,minf(1,dt*10))
 			v.pause += dt
-			if v.pause>0.38 and g.mode!="ready" and (g.mode!="queue" or not g.has("queue_wait") or model.s.queue.front()==id):
+			if v.pause>0.38 and g.mode not in ["ready","paying"] and (g.mode!="queue" or not g.has("queue_wait") or model.s.queue.front()==id):
 				model.arrived(id)
-		var paying:bool = g.mode=="ready" and g.scanned==g.cart.size()
+		var paying:bool = g.mode=="paying" or g.mode=="ready" and g.scanned==g.cart.size()
 		if obj.wrist: obj.sync_time(model.s.minutes)
 		obj.position = g.pos
 		obj.pose(dt,not reached,"pay" if paying else g.mode,obj.to_local(goal) if paying else Vector3.ZERO)

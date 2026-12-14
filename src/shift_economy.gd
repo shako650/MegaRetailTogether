@@ -3,7 +3,7 @@ extends RefCounted
 # A request is generated before looking at shelves. Change these tables to tune
 # willingness to pay or the mix between days, without changing scene logic.
 const PROFILE_NAMES := ["Обычный спрос", "День продуктов", "День напитков"]
-const WEIGHTS := [[52,43,20,16,16],[74,28,17,14,13],[27,74,16,13,16]]
+const WEIGHTS := [[52,43,20,16,16,15],[74,28,17,14,13,10],[27,74,16,13,16,28]]
 const SKU_WEIGHTS := [5,4,4,3,2,2]
 const PRICE_TOLERANCE := [97,105,114,128,147,165]
 

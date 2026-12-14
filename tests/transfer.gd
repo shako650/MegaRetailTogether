@@ -23,6 +23,13 @@ func _initialize():
 		DirAccess.remove_absolute(PATH)
 	# The old digest covers only the v1 fields. Discard v2 bookkeeping on a copy.
 	var state:Dictionary = s.s.duplicate(true)
+	if state.version==3:
+		state.version = 2
+		state.erase("cart_pos")
+		state.erase("upgrades")
+		for sku in ["tea","pink","latte"]: state.prices.erase(sku)
+		for rack in state.racks: rack.erase("site")
+		for key in ["staff_until","staff_sales","wages","promo_sales"]: state.stats.erase(key)
 	if state.version==2:
 		if state.basket or state.read or state.stats.campaign or state.stats.advertising:
 			quit(1)

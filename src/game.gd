@@ -17,6 +17,7 @@ var player := CharacterBody3D.new()
 var eye := Camera3D.new()
 var menu_cam := Camera3D.new()
 var target := {}
+var pushing := false
 var stride := 0.0
 var prefs := {"volume":66,"sense":40,"quality":1,"hud":0,"wall":0}
 var settings_path := "user://settings.cfg"
@@ -60,6 +61,7 @@ func _avatar():
 	menu_cam.fov = 58
 
 func _use_store(model):
+	pushing = false
 	crowd.clear()
 	store = model
 	ui.model = model
@@ -77,6 +79,7 @@ func _use_store(model):
 
 func _sync():
 	if ui.locator.item: _refresh_locator()
+	crowd.rebuild(store.s.upgrades)
 	inventory.sync(store,world)
 	ui.update_hud()
 
@@ -167,8 +170,11 @@ func _command(op:String,a:Variant=null,b:Variant=null):
 			for key in prefs: config.set_value("game",key,prefs[key])
 			if config.save(settings_path)!=OK: ui.show_notice("Не удалось сохранить настройки")
 		_:
-			if op=="rack" and store.s.racks.size()<L.RACKS.size():
-				var p:Vector3 = L.RACKS[store.s.racks.size()]
+			if op=="install" and Store.Equipment.occupied(a,player.position):
+				ui.show_notice("Отойдите от места установки")
+				return
+			if op=="rack" and store.regular_count()<12:
+				var p:Vector3 = L.RACKS[store.regular_count()]
 				if absf(player.position.x-p.x)<1.86 and absf(player.position.z-p.z)<0.89:
 					ui.show_notice("Отойдите от места установки стеллажа")
 					return
@@ -220,6 +226,7 @@ func _physics_process(dt:float):
 	var axes := Vector3(float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),0,
 		float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W))).normalized()
 	var speed := 7.1 if Input.is_physical_key_pressed(KEY_SHIFT) else 4.2
+	if pushing: speed = 3.25
 	var wish := player.basis*axes*speed
 	player.velocity.x = move_toward(player.velocity.x,wish.x,dt*34)
 	player.velocity.z = move_toward(player.velocity.z,wish.z,dt*34)
@@ -232,12 +239,31 @@ func _physics_process(dt:float):
 	if player.is_on_floor():
 		stride += player.get_real_velocity().length()*dt*2.35
 	eye.position.y = 1.61+sin(stride)*0.012
+	if pushing: _push(dt)
+	if world.fixtures.staff.visible: world.fixtures.staff.pose(dt,false,"ready")
 	store.tick(dt)
 	world.set_minutes(int(store.s.minutes))
 	crowd.advance(store,dt)
 	inventory.animate(dt,stride)
 	_doors(dt)
 	_aim()
+
+func _push(dt:float):
+	var base := Vector3(player.position.x,0,player.position.z)
+	var at:Vector3 = store.s.cart_pos
+	var goal := base-player.basis.z*1.17
+	var step := at.move_toward(goal,dt*5.7)
+	if step.distance_to(base)>0.88 and store.roll_cart(step):
+		world.fixtures.cart.position = step+Vector3.UP*0.56
+		for id in store.s.floor:
+			var item:Dictionary = store.s.floor[id]
+			if item.has("cart"):
+				inventory.floor_items[id].position = item.pos+Vector3.UP*0.248
+				if ui.locator.item.get("type")=="box" and ui.locator.item.id==id:
+					ui.locator.item.point = item.pos+Vector3.UP*0.52
+	elif at.distance_to(base)>1.65 or goal.distance_to(at)>1.75:
+		pushing = false
+		ui.show_notice("Тележка осталась на месте")
 
 func _doors(dt:float):
 	var near := player.position.distance_to(L.ENTRANCE)<4.0
@@ -260,6 +286,10 @@ func _aim():
 	inventory.frame.hide()
 	inventory.ghost.hide()
 	target = {}
+	if pushing:
+		target = {"type":"pushing"}
+		ui.context(target)
+		return
 	var h:Dictionary = store.hand()
 	var from := eye.global_position
 	var ray := PhysicsRayQueryParameters3D.create(from,from-eye.global_basis.z*3.32,3,[player.get_rid()])
@@ -268,9 +298,26 @@ func _aim():
 		var obj:StaticBody3D = hit.collider
 		var kind:String = obj.get_meta("kind","")
 		var id:int = obj.get_meta("id",-1)
+		if kind=="bay" and store.storage_at("bay",id)!=-1:
+			id = store.storage_at("bay",id)
+			kind = "floor"
+			obj = inventory.floor_items[id]
+		if kind=="floor" and store.s.floor.has(id) and store.s.floor[id].has("cart"):
+			kind = "cart"
 		match kind:
+			"second":
+				target = {"type":"second"}
+			"bay":
+				target = {"type":"bay","id":id}
+				inventory.highlight(obj.position,Vector3(0.86,0.6,0.64))
+			"cart":
+				var count := 0
+				while count<3 and store.storage_at("cart",count)!=-1: count += 1
+				target = {"type":"cart","count":count,"id":store.storage_at("cart",count-1) if count else -1}
+				inventory.highlight(store.s.cart_pos+Vector3.UP*0.57,Vector3(1.02,1.15,0.84))
 			"rack":
-				if hit.normal.z>0.8 and id<store.s.racks.size():
+				id = store.rack_index(id)
+				if hit.normal.z>0.8 and id>=0:
 					var depth := 0.235/maxf(0.25,eye.global_basis.z.z)
 					_rack_focus(id,hit.position-eye.global_basis.z*depth,h)
 				else: target = {"reason":"back"}
@@ -288,7 +335,11 @@ func _aim():
 	if ui.locator.item: ui.locator.track(store,eye)
 
 func _rack_focus(id:int,hit:Vector3,h:Dictionary):
-	var p:Vector3 = hit-L.RACKS[id]
+	var site:int = store.site_of(id)
+	if h and not store.accepts(id,h.items[0]):
+		target = {"reason":"drinks" if site==L.COOLER else "one"}
+		return
+	var p:Vector3 = hit-L.RACKS[site]
 	var row := clampi(roundi((p.y-L.BASE-0.155)/L.PITCH),0,L.LEVELS-1)
 	var col := clampi(roundi(p.x/L.STEP+2.5),0,L.LANES-1)
 	var rack:Dictionary = store.s.racks[id]
@@ -303,7 +354,7 @@ func _rack_focus(id:int,hit:Vector3,h:Dictionary):
 	if best<0:
 		if h: target = {"reason":"full"}
 		return
-	var at := L.slot_point(id,best)
+	var at := L.slot_point(site,best)
 	var code:String = h.items[0] if h else rack.slots[best]
 	var label:String = rack.labels[floori(best/6.0)]
 	var wrong := label!="" and label!=code
@@ -314,6 +365,21 @@ func _rack_focus(id:int,hit:Vector3,h:Dictionary):
 func interact(use:bool):
 	_aim()
 	var h:Dictionary = store.hand()
+	match target.get("type",""):
+		"pushing":
+			if use: pushing = false
+			return
+		"cart":
+			if not h:
+				if use: pushing = true
+				elif target.id!=-1: store.act("lift",target.id)
+			elif not use:
+				store.act("stow","cart",target.count)
+				return
+		"bay":
+			if not use and h.get("box",false):
+				store.act("stow","bay",target.id)
+				return
 	if use and h.get("box",false):
 		store.act("split",_drop_position())
 		return

@@ -27,7 +27,7 @@ func _run():
 		check(mesh.get_surface_count()==2 and mesh.surface_get_material(1)==products.print_mat,"label material "+sku)
 		var unique_uv:Vector2 = mesh.surface_get_arrays(1)[Mesh.ARRAY_TEX_UV][0]
 		prints[unique_uv] = true
-	check(prints.size()==30,"unique label UVs")
+	check(prints.size()==33,"unique label UVs")
 	check(products.meshes.crate.get_aabb().size.is_equal_approx(Vector3(0.751,0.45,0.56)),"shipment bounds")
 	var styles := {}
 	for i in 12:
@@ -54,7 +54,7 @@ func _run():
 		check(count>=50,"curved outline")
 		for n in count:
 			check(uv[n].y<0.5 and uv[n+count].is_equal_approx(uv[n]+Vector2(0,0.5)),"reverse UV")
-	print("Art: 30 products, 12 shoppers, 3 signs, %d failed" % failures)
+	print("Art: 33 products, 12 shoppers, 3 signs, %d failed" % failures)
 	quit(1 if failures else 0)
 
 func _test_regular(styles:Dictionary):

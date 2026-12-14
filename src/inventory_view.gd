@@ -75,14 +75,13 @@ func _batch(sku:String,poses:Array):
 		mm.set_instance_transform(i,poses[i])
 
 func sync(model,world):
-	while world.built<model.s.racks.size():
-		world.rack(world.built)
-	for i in range(10,world.built):
-		var enabled:bool = i<model.s.racks.size()
-		world.rack_nodes[i].visual.visible = enabled
-		world.rack_nodes[i].body.collision_layer = 1 if enabled else 0
-		for row in 4:
-			world.price_tags[i*4+row].visible = enabled
+	world.fixtures.sync(model)
+	for i in model.s.racks.size():
+		while world.built<=model.site_of(i): world.rack(world.built)
+	for site in range(10,world.built):
+		var enabled:bool = model.rack_index(site)>=0
+		for node in world.rack_nodes[site].nodes: node.visible = enabled
+		world.rack_nodes[site].body.collision_layer = 1 if enabled else 0
 	moving.clear()
 	scan_time.clear()
 	slot_indices.clear()
@@ -94,15 +93,15 @@ func sync(model,world):
 		var rack:Dictionary = model.s.racks[i]
 		for row in 4:
 			var code:String = rack.labels[row]
-			world.price_tags[i*4+row].text = "%d ₽" % model.s.prices[code] if code!="" else "—"
+			world.price_tags[model.site_of(i)*4+row].text = "%d ₽" % model.s.prices[code] if code!="" else "—"
 		for j in L.CAPACITY:
 			var sku:String = rack.slots[j]
 			if sku!="":
-				footprints.append(L.slot_point(i,j)+Vector3.UP*0.0025)
+				footprints.append(L.slot_point(model.site_of(i),j)+Vector3.UP*0.0025)
 				if rack.labels[floori(j/6.0)]!=sku:
-					misplaced.append(L.slot_point(i,j)+Vector3(0,0.02,0.392))
+					misplaced.append(L.slot_point(model.site_of(i),j)+Vector3(0,0.02,0.392))
 				slot_indices[Vector2i(i,j)] = groups[sku].size()
-				groups[sku].append(Transform3D(Basis(Vector3.UP,rack.angles[j]*PI/2),L.slot_point(i,j)))
+				groups[sku].append(Transform3D(Basis(Vector3.UP,rack.angles[j]*PI/2),L.slot_point(model.site_of(i),j)))
 	contacts.multimesh.instance_count = footprints.size()
 	for j in footprints.size():
 		contacts.multimesh.set_instance_transform(j,Transform3D(Basis.IDENTITY,footprints[j]))
@@ -156,7 +155,7 @@ func settle(rack:Dictionary,r:int,slot:int):
 	var sku:String = rack.slots[slot]
 	var index:int = slot_indices[id]
 	var basis := Basis(Vector3.UP,rack.angles[slot]*PI/2)
-	moving[id] = {"mesh":batches[sku],"index":index,"basis":basis,"target":L.slot_point(r,slot),"time":0.0}
+	moving[id] = {"mesh":batches[sku],"index":index,"basis":basis,"target":L.slot_point(rack.get("site",r),slot),"time":0.0}
 
 func slide(index:int,start:Vector3):
 	scan_time[index] = {"start":start,"end":counter_items[index].position,"time":0.0}
