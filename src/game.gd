@@ -263,9 +263,8 @@ func _aim():
 				inventory.highlight(L.COUNTER+Vector3(-0.12,1.125,0),Vector3(0.79,0.073,0.63))
 				var g:Dictionary = store.front()
 				if h: text = "ПКМ   Освободите руки для работы на кассе"
-				elif g.is_empty(): text = "Касса   ·   Пока никто не ждёт"
-				elif g.scanned<g.cart.size(): text = "ЛКМ  /  E     Сканировать  ·  "+store.goods[g.cart[g.scanned].sku].title
-				else: text = "E    Принять оплату   +%d ₽" % store.receipt(g)
+				elif g.is_empty(): text = "Покупатель подходит" if store.s.queue else "Касса   ·   Свободна"
+				else: text = "ЛКМ  /  E     Обслужить   ·   %d шт.   ·   +%d ₽" % [g.cart.size(),store.cart_total(g)]
 	ui.context(text,not target.is_empty())
 
 func _rack_focus(id:int,hit:Vector3,h:Dictionary) -> String:
@@ -309,11 +308,4 @@ func interact(use:bool):
 				inventory.settle(store.s.racks[r],r,slot)
 		"sign": change("tablet")
 		"till":
-			var g:Dictionary = store.front()
-			if g and not h:
-				if g.scanned<g.cart.size():
-					var index:int = g.scanned
-					var start:Vector3 = inventory.counter_items[index].position
-					if store.act("scan"):
-						inventory.slide(index,start)
-				elif use: store.act("pay")
+			store.act("checkout")

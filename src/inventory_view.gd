@@ -139,7 +139,7 @@ func sync(model,world):
 			pulse = 0.072
 	hand_state = hash(h)
 	var front:Dictionary = model.front()
-	world.labels[0].text = "%d ₽" % (model.receipt(front) if front else 0)
+	world.labels[0].text = "%d ₽" % (model.cart_total(front) if front else 0)
 	world.sign.text = "ОТКРЫТО" if model.s.phase=="open" else "ЗАКРЫТО"
 	for i in 3:
 		var obj:MeshInstance3D = counter_items[i]

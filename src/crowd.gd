@@ -84,7 +84,7 @@ func advance(model,dt:float):
 			var yaw := PI if g.mode=="shop" else (0.0 if g.mode=="queue" else PI/2)
 			obj.rotation.y = lerp_angle(obj.rotation.y,yaw,minf(1,dt*10))
 			v.pause += dt
-			if v.pause>0.38 and g.mode!="ready" and (g.mode!="queue" or model.s.queue.front()==id):
+			if v.pause>0.38 and g.mode!="ready" and (g.mode!="queue" or not g.has("queue_wait") or model.s.queue.front()==id):
 				model.arrived(id)
 		obj.pose(dt,not reached,g.mode)
 		obj.position = g.pos

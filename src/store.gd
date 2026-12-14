@@ -11,6 +11,8 @@ const MAX_GUESTS = 6
 const OPEN_AT = 540.0
 const CLOSE_AT = 1200.0
 const LOCAL = 1
+const QUEUE_PATIENCE = 28.0
+const QUEUE_WARNING = 9.0
 
 signal changed
 signal sound(cue:String)
@@ -43,7 +45,8 @@ func _init(relax:bool=false):
 	_floor_add(["lime","corn","pasta","milk","beans","water"],true,Layout.dock_point(5),0)
 
 func _empty_stats() -> Dictionary:
-	return {"revenue":0,"purchases":0,"investment":0,"sold":0,"cost":0,"visits":0}
+	return {"revenue":0,"purchases":0,"investment":0,"sold":0,"cost":0,"visits":0,
+		"walkouts":0,"abandoned_value":0}
 
 func _add_rack():
 	var slots := []
@@ -246,16 +249,18 @@ func act(op:String, a:Variant=null, b:Variant=null, actor:int=LOCAL) -> bool:
 			s.phase = "prep"
 			s.minutes = 480.0
 			s.day += 1
-		"scan","pay":
+		"scan","pay","checkout":
 			var guest := front()
-			if guest.is_empty() or not held.is_empty():
+			if guest.is_empty() or guest.cart.is_empty() or not held.is_empty():
 				return false
 			if op=="scan":
 				if guest.scanned>=guest.cart.size():
 					return false
 				guest.scanned += 1
 			else:
-				if guest.scanned!=guest.cart.size() or guest.scanned==0:
+				if op=="checkout":
+					guest.scanned = guest.cart.size()
+				if guest.scanned!=guest.cart.size():
 					return false
 				var total := receipt(guest)
 				s.cash += total
@@ -271,7 +276,7 @@ func act(op:String, a:Variant=null, b:Variant=null, actor:int=LOCAL) -> bool:
 		_:
 			return false
 	changed.emit()
-	sound.emit(op)
+	sound.emit("pay" if op=="checkout" else op)
 	return true
 
 func front() -> Dictionary:
@@ -285,6 +290,67 @@ func receipt(g:Dictionary) -> int:
 	for i in g.scanned:
 		total += g.cart[i].price
 	return total
+
+func cart_total(g:Dictionary) -> int:
+	var total := 0
+	for line in g.cart:
+		total += int(line.price)
+	return total
+
+func queue_remaining() -> float:
+	var remaining := QUEUE_PATIENCE
+	for id in s.queue:
+		var g:Dictionary = s.guests[id]
+		remaining = minf(remaining, QUEUE_PATIENCE-float(g.get("queue_wait",0.0)))
+	return maxf(0.0,remaining)
+
+# A shopper owns its basket until payment or abandonment. Return each unit
+# exactly once to a matching shelf or to a recoverable warehouse box.
+func _return_basket(cart:Array):
+	var overflow := []
+	for line in cart:
+		var placed := false
+		for r in s.racks.size():
+			var rack:Dictionary = s.racks[r]
+			for i in Layout.CAPACITY:
+				if rack.slots[i]=="" and rack.labels[floori(i/float(Layout.LANES))]==line.sku:
+					_put(r,i,line.sku,0)
+					placed = true
+					break
+			if placed: break
+		if not placed: overflow.append(line.sku)
+	if overflow.is_empty(): return
+	var at = dock()
+	if at==null:
+		# A full loading area already has a nearby item blocking a dock.
+		# Add returns to that item (or pack the loose unit with them).
+		for item in s.floor.values():
+			for i in DOCKS:
+				var radius := 0.46+(0.46 if item.box else 0.19)
+				if item.pos.distance_squared_to(Layout.dock_point(i))<radius*radius:
+					item.items.append_array(overflow)
+					item.box = true
+					return
+	_floor_add(overflow,true,at,0)
+
+func _advance_queue(dt:float):
+	var lost := 0
+	for id in s.queue.duplicate():
+		var g:Dictionary = s.guests[id]
+		if not g.has("queue_wait") and g.mode!="ready": continue
+		g.queue_wait = float(g.get("queue_wait",0.0)) + dt
+		if g.queue_wait<QUEUE_PATIENCE: continue
+		s.stats.walkouts = int(s.stats.get("walkouts",0))+1
+		s.stats.abandoned_value = int(s.stats.get("abandoned_value",0))+cart_total(g)
+		_return_basket(g.cart)
+		g.cart.clear()
+		g.scanned = 0
+		g.mode = "leave"
+		s.queue.erase(id)
+		lost += 1
+	if lost>0:
+		notice.emit("Ушли из очереди: %d" % lost)
+		changed.emit()
 
 func metrics() -> Dictionary:
 	var count := 0
@@ -313,6 +379,8 @@ func _finish():
 	report.emit()
 
 func tick(dt:float):
+	if s.phase in ["open","closing"] and not s.queue.is_empty():
+		_advance_queue(dt)
 	if s.phase=="open":
 		s.minutes = minf(CLOSE_AT,s.minutes+dt*4.0)
 		if s.minutes>=CLOSE_AT:
@@ -420,9 +488,11 @@ func arrived(id:int):
 							_retire_request(g,sku,"picked")
 			_choose(g)
 		"queue":
+			if not g.has("queue_wait"): g.queue_wait = 0.0
 			if s.queue.front()==id:
 				g.mode = "ready"
-				notice.emit("Покупатель ждёт на кассе")
+			else:
+				return
 		"leave":
 			s.guests.erase(id)
 	changed.emit()

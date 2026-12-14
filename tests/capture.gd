@@ -72,6 +72,15 @@ func _capture():
 	await photo("queue")
 	face(Vector3(8.9,0,4.52),L.COUNTER+Vector3.UP*1.12)
 	await photo("checkout")
+	for id in m.s.queue:
+		if m.s.guests[id].has("queue_wait"):
+			m.s.guests[id].queue_wait = 21.0
+	await photo("checkout-urgent")
+	if m.front(): m.act("checkout")
+	if m.s.queue:
+		var waiting:Dictionary = m.s.guests[m.s.queue.front()]
+		waiting.queue_wait = 27.9
+		m.tick(0.2)
 	face(Vector3(6.08,0,5.84),Vector3(5.4,1.386,3.8))
 	await photo("customers")
 	face(Vector3(8.9,0,4.52),L.COUNTER+Vector3.UP*1.12)
@@ -79,7 +88,7 @@ func _capture():
 	for i in 1700:
 		m.tick(1.0/30)
 		game.crowd.advance(m,1.0/30)
-		if m.front() and not m.act("scan"): m.act("pay")
+		if m.front(): m.act("checkout")
 		if m.s.phase=="report": break
 	game.ui.toast.hide()
 	await photo("report")

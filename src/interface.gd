@@ -39,6 +39,7 @@ var hint:Label
 var prompt:Panel
 var till:Panel
 var receipt:Label
+var queue_warning:Label
 var dot:Panel
 var preferences:Dictionary
 
@@ -147,8 +148,9 @@ func _hud():
 	hint = label(prompt,"",Rect2(0,0,666,70),17,MILK,true,1)
 	var hand := panel(hud,Rect2(-329,-151,299,58),NIGHT,16,1,1)
 	bag = label(hand,"",Rect2(0,0,299,58),16,AQUA,true,1)
-	till = panel(hud,Rect2(-338,109,314,139),NIGHT,18,1)
-	receipt = label(till,"",Rect2(17,9,282,122),18,MILK,true)
+	till = panel(hud,Rect2(-308,109,284,85),NIGHT,13,1)
+	receipt = label(till,"",Rect2(16,7,252,31),17,MILK,true)
+	queue_warning = label(till,"",Rect2(16,40,252,33),16,MILK,true)
 	dot = panel(hud,Rect2(-3,-3,6,6),MILK,5,0.5,0.5,4)
 
 func context(value:String,focus:bool):
@@ -179,10 +181,7 @@ func update_hud():
 	if h:
 		bag.text = ("Коробка  ×%d" % h.items.size() if h.box else "В руках")+"\n"+model.goods[h.items[0]].title
 	var g:Dictionary = model.front()
-	till.visible = not g.is_empty()
-	if g:
-		var next := "Готово к оплате" if g.scanned==g.cart.size() else str(model.goods[g.cart[g.scanned].sku].title)
-		receipt.text = "КАССА    ·    В очереди  %d\n%s\nВ чеке      %d из %d\nК оплате   %d ₽" % [s.queue.size(),next,g.scanned,g.cart.size(),model.receipt(g)]
+	_update_queue()
 	if s.relax:
 		objective.text = "Свободная сортировка   ·   Бесплатные поставки"
 	elif s.phase=="prep":
@@ -191,6 +190,17 @@ func update_hud():
 		objective.text = "Обслужите покупателя на кассе справа от входа"
 	else:
 		objective.text = "В магазине  %d    ·    В очереди  %d    ·    Продано  %d" % [s.guests.size(),s.queue.size(),s.stats.sold]
+
+func _update_queue():
+	var count:int = model.s.queue.size()
+	till.visible = count>0
+	if count==0: return
+	var g:Dictionary = model.front()
+	receipt.text = "Очередь: %d%s" % [count, "   ·   %d ₽" % model.cart_total(g) if g else ""]
+	var seconds := ceili(model.queue_remaining())
+	var urgent := seconds<=int(Store.QUEUE_WARNING)
+	queue_warning.text = "Кто-то уйдёт через %d с" % seconds if urgent else ("Можно обслужить" if g else "Покупатели подходят")
+	queue_warning.modulate = Color(SUN if urgent else "cad8d5")
 
 func show_notice(value:String):
 	toast_text.text = value
@@ -204,6 +214,7 @@ func _process(dt:float):
 		if ttl<=0: toast.hide()
 	if model!=null and screen=="play":
 		clock.text = time_text()
+		_update_queue()
 
 func display(next:String):
 	if next=="settings" and next!=screen: last_screen = screen
@@ -391,14 +402,16 @@ func _summary(p:Control,y:int,w:int):
 
 func _demand_panel(p:Control,y:int,w:int):
 	var d:Dictionary = model.demand_summary()
-	var box := panel(p,Rect2(35,y,w-70,72),LINE,5)
+	var box := panel(p,Rect2(35,y,w-70,94),LINE,5)
 	label(box,"Не купили: нет товара на полке — %d   ·   выше бюджета — %d" % [d.stock,d.price],Rect2(14,3,w-98,30),16,INK,true)
 	var advice := "Прогноз: "+String(model.shift_forecast())+"."
 	if d.stock>0 and d.stock>=d.price:
 		advice = "Чаще не хватало: "+str(model.goods[d.top_stock].title)+"."
 	elif d.price>0:
 		advice = "Чаще отказывались из-за цены: "+str(model.goods[d.top_price].title)+"."
-	label(box,advice,Rect2(14,34,w-98,28),15,SEA)
+	label(box,advice,Rect2(14,32,w-98,27),15,SEA)
+	var stats:Dictionary = model.s.stats
+	label(box,"Ушли из очереди: %d   ·   На сумму %d ₽" % [stats.get("walkouts",0),stats.get("abandoned_value",0)],Rect2(14,60,w-98,26),16,INK,true)
 
 func _stats(p:Control):
 	_summary(p,180,1150)
@@ -406,7 +419,7 @@ func _stats(p:Control):
 	var info:Dictionary = model.metrics()
 	var s:Dictionary = model.s
 	var prev := "Первый день" if s.history.is_empty() else "Вчера  %d ₽" % s.history.back().revenue
-	label(p,"На полках   %d / %d      ·      На полу   %d      ·      В очереди   %d      ·      %s" % [info.count,s.racks.size()*24,info.loose,s.queue.size(),prev],Rect2(37,659,1078,50),20,SEA,true)
+	label(p,"На полках   %d / %d      ·      На полу   %d      ·      В очереди   %d      ·      %s" % [info.count,s.racks.size()*24,info.loose,s.queue.size(),prev],Rect2(37,676,1078,34),20,SEA,true)
 
 func _report():
 	var p := _center(722,698)

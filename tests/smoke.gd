@@ -99,16 +99,25 @@ func _test():
 	check(game.target.get("type")=="till","till interaction")
 	var max_line := 0
 	var visited := 0
+	var first_click := false
 	for i in 7200:
 		m.tick(1.0/30)
 		game.crowd.advance(m,1.0/30)
 		max_line = maxi(max_line,m.s.queue.size())
 		visited = maxi(visited,m.s.guests.size())
 		if i>1350 and i%7==0 and m.front():
-			press(KEY_E)
+			if not first_click:
+				var count_before:int = m.s.stats.sold
+				var basket_size:int = m.front().cart.size()
+				click.button_index = MOUSE_BUTTON_LEFT
+				game._input(click)
+				check(m.s.stats.sold==count_before+basket_size and m.s.stats.visits==1,"one mouse click settles whole basket in scene")
+				first_click = true
+			else:
+				press(KEY_E)
 		if m.s.phase=="report": break
 	check(visited>=3 and max_line>=2,"navigation and queue")
-	check(m.s.stats.sold>5 and m.s.cash==964+m.s.stats.revenue,"scan/pay")
+	check(m.s.stats.sold>5 and m.s.cash==964+m.s.stats.revenue,"one-action checkout with mouse and key")
 	check(game.crowd.recoveries==0,"all routes without timeout")
 	check(game.ui.screen=="report" and m.s.guests.is_empty(),"close and drain")
 	game._command("continue")
