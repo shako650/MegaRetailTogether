@@ -44,7 +44,7 @@ func _data():
 	for key in ["wages","staff_until","staff_sales","promo_sales"]: m.s.stats.erase(key)
 	check(m.save(SAVE),"write old format")
 	m = Store.new()
-	check(m.restore(SAVE) and m.s.version==5 and m.s.prices.tea==14 and m.s.stats.wages==0,"upgrade 08")
+	check(m.restore(SAVE) and m.s.version==6 and m.s.prices.tea==14 and m.s.stats.wages==0,"upgrade 08")
 	check(not m.act("order","tea") and not m.act("unlock",5),"cold stock locked")
 	m.s.cash = 90
 	check(not m.act("install","cart") and m.s.cash==90,"reject unaffordable")
@@ -168,7 +168,8 @@ func _test():
 	for attempt in 90:
 		if NavigationServer3D.map_get_closest_point(nav,Vector3(-8,0,-10)).z < -9.5: break
 		await physics_frame
-	for site in L.RACKS.size():
+	for i in m.s.racks.size():
+		var site:int = m.site_of(i)
 		var end:Vector3 = L.RACKS[site]+Vector3(0,0,1.22)
 		var path := NavigationServer3D.map_get_path(nav,L.ENTRANCE,end,true)
 		check(path.size()>0 and path[-1].distance_to(end)<0.19,"route "+str(site)+" ends at "+str(path[-1] if path else Vector3.INF))

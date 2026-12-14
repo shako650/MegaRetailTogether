@@ -31,3 +31,5 @@ run_check -s tests/care.gd
 run_check -s tests/strategy.gd
 run_check -s tests/district.gd
 run_check -s tests/neighborhood.gd
+run_check -s tests/enterprise.gd
+run_check -s tests/own_store.gd

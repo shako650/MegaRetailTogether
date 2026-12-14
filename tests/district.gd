@@ -28,7 +28,7 @@ func _legacy():
 	m.s.floor[1].erase("dates")
 	m.s.guests[71] = {"id":71,"mode":"ready","cart":[{"sku":"milk","price":10}],"scanned":0,"queue_wait":21.0}
 	m.s.queue.append(71)
-	check(m.save(SAVE) and m.restore(SAVE) and m.s.version==5,"migrate v4")
+	check(m.save(SAVE) and m.restore(SAVE) and m.s.version==6,"migrate v4")
 	check(m.front().cart[0].date==3 and m.queue_remaining()==7 and m.act("serve") and m.s.cash==1010,"resume old sale")
 	check(m.s.floor[1].dates[3]==3 and Fresh.list_stock(m.s).milk.total>1,"date old supply and shelves")
 	var calm := Store.new(true)
@@ -53,7 +53,7 @@ func _expiration():
 			check(m.s.stats.waste==0 and m.act("next"),"safe through yesterday")
 			check(m.save(SAVE) and m.restore(SAVE),"resume before expiry")
 	check(m.s.stats.discarded=={"milk":expected} and m.s.stats.waste==expected*6-18,"actual purchase loss")
-	check(m.s.cash==1000-95-90-36 and m.operating_profit(m.s.stats)==-m.s.stats.waste and m.delta(m.s.stats)==0,"no second charge")
+	check(m.s.cash==1000-95-90-36 and m.operating_profit(m.s.stats)==-m.s.stats.waste-14 and m.delta(m.s.stats)==0,"no second charge")
 	check(m.s.floor[1].items==["lime","corn","pasta","beans","water"] and not m.hand(),"mixed and held")
 	check(m.storage_at("cart",0)>0 and m.storage_at("cart",1)==-1 and m.save(SAVE) and m.restore(SAVE),"cart compacts correctly")
 	check(m.act("next") and m.act("order","milk") and m.s.floor[m.s.next-1].dates[0]==6,"new lot fresh")

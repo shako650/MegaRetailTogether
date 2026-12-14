@@ -93,7 +93,7 @@ func _test():
 	game.set_physics_process(false)
 	var m = game.store
 	m.rng.seed = 41
-	check(game.eye.current and game.world.built==10 and game.inventory.products.meshes.size()==34,"shop")
+	check(game.eye.current and game.world.built==10 and game.inventory.products.meshes.size()==64,"shop")
 	var visible_count := 0
 	for batch in game.inventory.batches.values():
 		visible_count += batch.visible_instance_count

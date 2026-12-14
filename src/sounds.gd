@@ -67,6 +67,7 @@ func _texture(kind:String,duration:float,loop:bool) -> AudioStreamWAV:
 			"rain": sample = 0.37*mid+0.14*noise
 			"step": sample = (low*2.9+mid*0.23)*exp(-25*t)+0.07*mid*sin(PI*t/duration)
 			"door": sample = (0.77*mid+low+0.05*sin(TAU*(176-39*t)*t))*sin(PI*t/duration)
+			"paper": sample = (mid+0.18*noise)*sin(PI*t/duration)*pow(sin(29*t),4)
 			"mop": sample = (0.52*mid+low)*absf(sin(2*PI*t/duration))
 		if not loop: sample *= minf(1,450*t)*minf(1,150*(duration-t))
 		var index := (i%count)*2
@@ -80,7 +81,7 @@ func _texture(kind:String,duration:float,loop:bool) -> AudioStreamWAV:
 	return wav
 
 func _ambience():
-	for key in ["cooler","street","rain","step","door","mop"]:
+	for key in ["cooler","street","rain","step","door","mop","paper"]:
 		var channel := AudioStreamPlayer.new()
 		add_child(channel)
 		var loop:bool = key in ["cooler","street","rain"]
@@ -126,3 +127,15 @@ func customer_step(node:Node3D):
 	feet.volume_db = volume_db-10
 	feet.pitch_scale = 0.92+0.12*sin(node.position.x)
 	feet.play()
+
+
+func package_sound(shape:String):
+	if not effects: return
+	if shape in ["glass","jar","cup","bowl"]:
+		if not clips.has("glass"): clips.glass = _tone(1540,0.16,2160)
+		cue("glass")
+	elif shape in ["tin","can"]:
+		cue("slot")
+	else:
+		effects.paper.pitch_scale = 1.65 if shape!="crate" else 0.92
+		_play_fx("paper",-13)

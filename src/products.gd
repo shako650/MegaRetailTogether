@@ -17,7 +17,7 @@ var tag_x := 0.0
 static func icon(index:int) -> AtlasTexture:
 	var tex := AtlasTexture.new()
 	tex.atlas = ATLAS
-	tex.region = Rect2(index%6*360+3,floori(index/6.0)*480+3,354,474)
+	tex.region = Rect2(index%9*360+3,floori(index/9.0)*480+3,354,474)
 	return tex
 
 func build(goods:Dictionary):
@@ -29,7 +29,7 @@ func build(goods:Dictionary):
 		var sku:String = Catalog.ITEMS[i][0]
 		arc = false
 		tag_x = 0
-		_make(i,goods[sku].shape,PAINT[i])
+		_make(i,goods[sku].shape,PAINT[i] if i<PAINT.size() else goods[sku].main)
 		var mesh := bake()
 		_print(mesh,i)
 		meshes[sku] = mesh
@@ -52,7 +52,7 @@ func _print(mesh:ArrayMesh,i:int):
 		for t in 2:
 			vs.append(p+Vector3(tag_x,label.x+t*label.y,0))
 			ns.append(normal)
-			uv.append(Vector2((i%6+0.012+u*0.976)/6.0,(floorf(i/6.0)+0.011+(1-t)*0.978)/6.0))
+			uv.append(Vector2((i%9+0.012+u*0.976)/9.0,(floorf(i/9.0)+0.011+(1-t)*0.978)/7.0))
 		if j<count:
 			var a := j*2
 			idx.append_array(PackedInt32Array([a,a+1,a+2,a+2,a+1,a+3]))
@@ -69,6 +69,10 @@ func _lid(y:float,d:float,h:float,col:String,x:=0.0):
 
 func _make(i:int,kind:String,col:String):
 	match kind:
+		"loaf","bun","roll","crescent","ring","apple","pear","mandarin","cucumber","tomato","carrot":
+			_market(kind,col)
+		"brick","pizza","cheese","bar","chips","cupmilk":
+			_packed(i,kind,col)
 		"carton","juice","bag":
 			var w := 0.232 if kind=="juice" else 0.277
 			var h := 0.296 if kind=="juice" else 0.369
@@ -194,3 +198,64 @@ func _crate():
 		combined.surface_set_material(i,part_mesh.surface_get_material(i))
 	scene.free()
 	meshes.crate = combined
+
+func _market(kind:String,col:String):
+	# A shallow slatted punnet leaves the food visible from the aisle.
+	var bread := kind in ["loaf","bun","roll","crescent","ring"]
+	var h := 0.079 if bread else 0.105
+	box(Vector3(0,0.008,0),Vector3(0.338,0.016,0.29),"946445")
+	for side in [-1,1]:
+		for y in [h*0.33,h*0.82]:
+			box(Vector3(0,y,side*0.145),Vector3(0.337,h*0.41,0.009),"d7ac74")
+			box(Vector3(side*0.166,y,0),Vector3(0.01,h*0.41,0.285),"bd8e56")
+		for end in [-1,1]:
+			box(Vector3(side*0.151,h*0.55,end*0.131),Vector3(0.023,h*1.1,0.022),"855534")
+	label = Vector4(0.01,h*1.13,0.15,0.145)
+	match kind:
+		"loaf","roll","bun":
+			var w := 0.238 if kind=="bun" else 0.31
+			var shape := "box" if kind=="roll" else "sphere"
+			part(shape,Vector3(0,0.108,0),Vector3(w,0.171,0.222),col)
+			for j in 4:
+				part("sphere",Vector3((j-1.5)*0.046,0.184-0.007*absf(j-1.5),0),Vector3(0.014,0.023,0.116),"f4d296",Vector3(0,-0.23,0))
+			if kind=="bun":
+				for n in 26:
+					ball(Vector3(sin(n*1.3)*0.056,0.19,cos(n*1.5)*0.043),Vector3.ONE*0.009,"4c312a")
+		"ring","crescent":
+			var closed := kind=="ring"
+			for j in (20 if closed else 10):
+				var t := j*TAU/20 if closed else (j-4.5)*0.415
+				var d := 0.087 if closed else 0.127-absf(j-4.5)*0.017
+				ball(Vector3(0.103*sin(t),0.073,-0.084*cos(t)),Vector3.ONE*d,Color(col).lightened((j%2)*0.06))
+		"carrot","cucumber":
+			for j in 5:
+				var p := Vector3((j%3-1)*0.09+0.04*(j/3),0.068+j/3*0.078,0)
+				part("taper" if kind=="carrot" else "sphere",p,Vector3(0.085,0.24,0.085),Color(col).lightened(j*0.035),Vector3(PI/2,0.05*j,0))
+				ball(p+Vector3(0,0,-0.115),Vector3.ONE*0.033,"3e683d")
+		_:
+			for j in 5:
+				var p := Vector3((j%2-0.5)*0.141,0.089,(j/2-0.5)*0.127) if j<4 else Vector3(0,0.19,0)
+				var tint := Color(col).lightened(0.044*j)
+				ball(p,Vector3(0.138,0.128,0.134),tint)
+				if kind=="pear": ball(p+Vector3.UP*0.056,Vector3(0.087,0.102,0.089),tint)
+				p.y += 0.102 if kind=="pear" else 0.065
+				cyl(p,0.009,0.035,"674726")
+				part("sphere",p+Vector3(0.021,0.01,0),Vector3(0.052,0.011,0.022),"4c803b",Vector3(0.12,j,0.3))
+
+func _packed(i:int,kind:String,col:String):
+	if kind=="cupmilk":
+		var d := 0.219 if i==46 else 0.255
+		loft([[0,d*0.75],[0.021,d*0.77],[0.045,d],[0.178,d],[0.19,d*1.03]],col,24)
+		_lid(0.19,d*1.08,0.021,Catalog.ITEMS[i][7])
+		arc = true
+		label = Vector4(0.048,0.126,d/2,0)
+	elif kind=="chips":
+		loft([[0,0.258,0.054],[0.039,0.247,0.174],[0.224,0.281,0.18],[0.328,0.235,0.12],[0.36,0.294,0.018]],col,24,0.3)
+		for j in 3: box(Vector3(0,0.36+j*0.006,0),Vector3(0.299,0.005,0.02),Catalog.ITEMS[i][7])
+		label = Vector4(0.055,0.235,0.09,0.225)
+	else:
+		var dims:Vector3 = {"pizza":Vector3(0.33,0.34,0.074),"cheese":Vector3(0.232,0.165,0.15),"bar":Vector3(0.158,0.337,0.033),"brick":Vector3(0.229,0.143,0.116)}[kind]
+		box(Vector3.UP*dims.y/2,dims,col)
+		for side in [-1,1]:
+			box(Vector3(side*dims.x*0.5,dims.y/2,0),Vector3(0.006,dims.y,dims.z*0.67),Catalog.ITEMS[i][7])
+		label = Vector4(0.003,dims.y-0.006,dims.z/2,dims.x-0.004)

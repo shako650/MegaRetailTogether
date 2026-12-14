@@ -34,6 +34,14 @@ static func describe(model,hit:Dictionary) -> Dictionary:
 		title = model.goods[h.items[0]].title
 		meta = package(h.items) if box else ""
 	match kind:
+		"move_grid":
+			title = "Перестановка"
+			if not hit.ok: alert = "Оставьте место для прохода"
+			else: actions.append(["ЛКМ","Поставить"])
+			actions.append(["ПКМ","Отмена"])
+		"empty_rack":
+			title = "Стеллаж № %d" % (hit.id+1)
+			actions = [["G","Перенести"]]
 		"mud":
 			title = "Следы на полу"
 			actions = [["ЛКМ / E","Вымыть шваброй"]]
@@ -73,15 +81,16 @@ static func describe(model,hit:Dictionary) -> Dictionary:
 		"rack":
 			var rack:Dictionary = model.s.racks[hit.id]
 			var sku:String = h.items[0] if h else rack.slots[hit.slot]
-			var label:String = rack.labels[hit.slot/Layout.LANES]
+			var label:String = rack.labels[Layout.row_of(hit.slot)]
 			title = model.goods[sku].title
 			meta = rubles(model.retail(sku)) + ("   ·   "+meta if box else "")
 			if model.s.stats.get("deals",{}).has(sku): meta = "Акция   ·   "+meta
 			if label!="" and label!=sku:
 				alert = "На этой полке — "+model.goods[label].title.to_lower()
-			actions = [["ЛКМ","Выложить" if h else "Взять"]]
+			actions = [["ЛКМ",("Удерживать для ряда" if box else "Выложить") if h else "Взять"]]
 			if not h:
 				actions.append(["R","Выровнять ряд"])
+				if model.s.phase=="prep" and model.site_of(hit.id) in Layout.MOVABLE: actions.append(["G","Перенести"])
 				var date:int = rack.get("dates",{}).get(hit.slot,0)
 				if date: meta += "   ·   "+("Последний день" if date==model.s.day else "До конца дня %d" % date)
 		"till":

@@ -34,7 +34,37 @@ VROOM|GT 7|АВТОМОБИЛЬ|4+|972631|fff3c9|ffffff
 KUBI|ЦВЕТА|ПИРАМИДКА|2+|245956|ffd987|ffffff
 САДЫ|ГРУША|ХОЛОДНЫЙ ЧАЙ|500 мл|305349|f4d276|fff6df
 ТАЛАЯ|ГРЕЙПФРУТ|ГАЗИРОВАННЫЙ|330 мл|9a3946|ffd5bc|ffeed8
-NORD|ЛАТТЕ|КОФЕ СО ЛЬДОМ|330 мл|643829|cce3e5|ffeed2""".splitlines()
+NORD|ЛАТТЕ|КОФЕ СО ЛЬДОМ|330 мл|643829|cce3e5|ffeed2
+Колос|БАТОН|НАРЕЗНОЙ|350 г|d99b48|843f24|fff6df
+Зерно|РЖАНОЙ|НА ЗАКВАСКЕ|450 г|864327|ebc782|fff0cc
+Колос|БУЛОЧКА|С МАКОМ|90 г|b8793b|4c2b21|fff6df
+Тёплый дом|СЛОЙКА|С ЯБЛОКОМ|120 г|de9e50|476234|fff5de
+Колос|БУБЛИК|С КУНЖУТОМ|100 г|c68642|572e24|fff2d6
+Тёплый дом|КРУАССАН|СЛИВОЧНЫЙ|95 г|df9c50|76382a|fff6e2
+Роща|ЯБЛОКИ|ОСЕННИЕ|500 г|b93c32|225841|fff4d3
+Роща|ГРУШИ|КОНФЕРЕНЦИЯ|500 г|b0b746|474b23|fff6db
+Южный сад|МАНДАРИНЫ|СЛАДКИЕ|500 г|eb8830|78331e|fff2d3
+Грядка|ТОМАТЫ|СЛИВОВИДНЫЕ|400 г|d5432a|275743|fff3cf
+Грядка|ОГУРЦЫ|КОРОТКИЕ|450 г|528141|163e33|f5efd8
+Грядка|МОРКОВЬ|МЫТАЯ|500 г|e57828|673820|fff5cf
+Луговая|КЕФИР|КЛАССИЧЕСКИЙ|2,5 %|ebe4d7|27674a|fff6da
+Луговая|ЙОГУРТ|С ВИШНЕЙ|160 г|eee0ce|8f3543|ffeedd
+Хуторок|СМЕТАНА|ГУСТАЯ|20 %|f6f0dc|2d5778|fff1df
+Хуторок|МАСЛО|СЛИВОЧНОЕ|180 г|e4c078|775825|fff6d8
+Сырная лавка|СЫР|СЛИВОЧНЫЙ|200 г|ebb34d|934727|fff0be
+Луговая|ТВОРОГ|РАССЫПЧАТЫЙ|5 %|eee9d9|436693|fffbef
+Ужин|ПЕЛЬМЕНИ|ДОМАШНИЕ|700 г|852f37|f8dc94|fff4df
+Иней|ГОРОШЕК|ЗЕЛЁНЫЙ|400 г|39694e|d1db68|fff7e2
+Ужин|ФРИ|КАРТОФЕЛЬ|500 г|d29236|7d342c|fff9df
+Forno|ПИЦЦА|МАРГАРИТА|330 г|2c6151|ffbd68|fff7de
+Льдинка|ПЛОМБИР|ВАНИЛЬНЫЙ|150 г|b5d3d5|385a83|fff3cc
+Иней|ВИШНЯ|БЕЗ КОСТОЧКИ|300 г|69283d|ecb9ad|fff5da
+Nocturne|ШОКОЛАД|ГОРЬКИЙ|72 %|412324|d9b677|fdf2d8
+Хруст|ЧИПСЫ|МОРСКАЯ СОЛЬ|120 г|265875|f6c362|ffefd4
+Горсть|МИНДАЛЬ|ЖАРЕНЫЙ|100 г|645035|e8ce9b|fff3df
+Овсянка|ПЕЧЕНЬЕ|ОВСЯНОЕ|270 г|b46734|f0d383|fff5de
+Венские|ВАФЛИ|С КАКАО|180 г|843c33|ffdb84|fff5dc
+Капли|МАРМЕЛАД|ЯГОДНЫЙ|140 г|813750|e7b6ac|fff6df""".splitlines()
 def text(x,y,s,size,col,serif=False,slant=0,space=0):
     family="DejaVu Serif" if serif else "DejaVu Sans"
     return f'<text x="{x}" y="{y}" text-anchor="middle" fill="#{col}" font-size="{size}" font-family="{family}" font-weight="bold" letter-spacing="{space}" transform="rotate({slant} {x} {y})">{s}</text>'
@@ -118,10 +148,70 @@ def art_for(i,b,c):
         a+=circle(180,296,29,'ffce72')
     return a
 
-out='<svg xmlns="http://www.w3.org/2000/svg" width="2160" height="2880">'
+def market(i,brand,title,sub,qty,a,b,c):
+    # Five families of packaging, all dimensions in the original 360x480 cell.
+    paper='fff5df'
+    j=i-33
+    ink = b if j<18 or j==19 else a
+    if j in (1,18,19,21,23,24,25,26,27,28,29): ink=a
+    if j==20: ink=b
+    if j==22: ink=b
+    if j<12:
+        ink = '623c2b' if j<6 else '265336'
+        h=f'<rect width="360" height="480" fill="#{paper}"/><rect x="14" y="13" width="332" height="454" rx="8" fill="none" stroke="#{ink}" stroke-width="4"/>'
+        if j<6:
+            h+=ellipse(180,266,114,66, -17,a)
+            for x in range(4):h+=ellipse(108+x*43,289-x*13,7,35,-11,'fbe2aa')
+            if j==4:h+=circle(180,264,31,paper)
+            for x in range(27):h+=ellipse(180+89*math.cos(x*3.1),267+41*math.sin(x*5.2),2,4,50,ink)
+        else:
+            for x in [125,220]:
+                h+=ellipse(x,273,58,73,23,a)
+                h+=ellipse(x+25,199,34,13,-30,'5f873c')
+                h+=ellipse(x-31,260,6,23,23,'ffe3ab')
+        h+=text(180,71,brand,min(34,370//len(brand)),ink,True)+text(180,150,title,min(50,350//len(title)),ink,True)
+        h+=text(180,395,sub,22,ink,space=1)+text(180,441,qty,25,ink)
+        return h
+    if j<18 or j==22:
+        h=f'<rect width="360" height="480" fill="#{paper}"/>'+path('M0 0H360V89Q180 140 0 89Z',ink)
+        h+=path('M0 327Q110 276 360 313V480H0Z',ink)
+        h+=text(180,69,brand,min(48,372//len(brand)),paper,True)
+        h+=text(180,195,title,min(63,424//len(title)),ink,True)+text(180,245,sub,25,ink)
+        if j==13:
+            for x in (154,210):h+=circle(x,325,32,'b83e49')+path(f'M{x} 295l26 -38 4 2 -26 39Z','4b6b46')
+        else:
+            h+=path('M126 337V296L178 260 231 296V337H194V315H169V337Z',paper)
+            h+=path('M110 304L178 253 247 304 239 308 178 265 118 308Z',ink)
+        return h+text(180,433,qty,52,paper,True)
+    h=text(180,69,brand,min(54,412//len(brand)),c,True, -4)
+    h+=text(180,148,title,min(53,418//len(title)),c)
+    h+=ellipse(180,277,125,94,-8,paper)
+    if j==21:
+        h+=circle(180,277,86,'cc833f')+circle(180,277,77,'f2c466')
+        for k in range(7):
+            x,y=180+55*math.cos(k*0.9),277+55*math.sin(k*0.9)
+            h+=circle(x,y,15,'bf4331')+ellipse(x-10,y-12,7,17,45,'568149')
+    elif j in (18,19,23,25,26,27,29):
+        col={18:'dbb679',19:'65a04c',23:'982441',25:'f7be48',26:'9c542b',27:'b47a3f',29:'de5a52'}[j]
+        for k in range(12):
+            x,y=180+74*math.cos(k*2.7),280+54*math.sin(k*1.1)
+            h+=ellipse(x,y,20 if j!=26 else 13,19 if j in (19,23,29) else 30,k*25,col)+ellipse(x-6,y-8,3,7,k*25,'ffd7a4')
+    elif j==20:
+        for k in range(9):h+=ellipse(101+k*19,280,10,68,k*5-24,'eead3d')
+    else:
+        for y in range(3):
+            for x in range(4):
+                h+=f'<rect x="{95+x*44}" y="{217+y*42}" width="41" height="38" rx="6" fill="#774635"/>'
+                h+=f'<rect x="{99+x*44}" y="{220+y*42}" width="32" height="28" rx="5" fill="#51271f"/>'
+    return h+text(180,414,sub,24,c,space=1)+text(180,454,qty,25,c)
+
+out='<svg xmlns="http://www.w3.org/2000/svg" width="3240" height="3360">'
 for i,line in enumerate(rows):
     brand,title,sub,qty,a,b,c=line.split('|')
-    out+=f'<svg x="{i%6*360}" y="{i//6*480}" width="360" height="480" overflow="hidden"><rect width="360" height="480" fill="#{a}"/>'
+    out+=f'<svg x="{i%9*360}" y="{i//9*480}" width="360" height="480" overflow="hidden"><rect width="360" height="480" fill="#{a}"/>'
+    if i>=33:
+        out+=market(i,brand,title,sub,qty,a,b,c)+'</svg>'
+        continue
     if i%4==0:out+=path('M0 0 H360 V79 Q180 129 0 79Z',b)
     if i%4==1:out+=f'<rect x="14" y="12" width="332" height="456" rx="22" stroke="#{b}" stroke-width="4" fill="none"/>'
     if i%4==2:out+=path('M16 20 L344 9 L335 80 L25 95Z',b)

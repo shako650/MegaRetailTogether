@@ -11,7 +11,8 @@ const RACKS = [
 	Vector3(-7.45,0,-3.15), Vector3(-4.55,0,-3.15), Vector3(-0.75,0,-3.15), Vector3(2.15,0,-3.15),
 	Vector3(-0.15,0,-7.12), Vector3(2.75,0,-7.12), Vector3(-7.45,0,-7.12), Vector3(-4.55,0,-7.12),
 	Vector3(-3.7,0,4.76), Vector3(-7.3,0,5.55),
-	Vector3(-8.52,0,-12.65), Vector3(-5.4,0,-12.65)
+	Vector3(-8.52,0,-12.65), Vector3(-5.4,0,-12.65),
+	Vector3(-15.08,0,-12.65), Vector3(-12.16,0,-12.65)
 ]
 const PROMO = 12
 const COOLER = 13
@@ -40,13 +41,14 @@ static func queue_point(rank: int) -> Vector3:
 	return Vector3(5.4,0,4.35-rank*1.04)
 
 static func slot_point(rack:int, slot:int) -> Vector3:
-	return RACKS[rack]+Vector3((slot%LANES-2.5)*STEP, BASE+floori(float(slot)/LANES)*PITCH, 0.1)
+	return RACKS[rack]+Vector3((slot%LANES-2.5)*STEP, BASE+row_of(slot)*PITCH, 0.1)
 
 static func dock_point(i:int) -> Vector3:
 	return Vector3(-0.5+(i%6)*1.12,0,-9.6-floori(i/6.0)*1.7)
 
-static func walkable(p:Vector3, margin:float=0.46,up:Dictionary={},free_sites:Array=[]) -> bool:
-	if absf(p.x)>10.5-margin or p.z < -13.45+margin or p.z>8.85-margin:
+static func walkable(p:Vector3, margin:float=0.46,up:Dictionary={},free_sites:Array=[],grid:Dictionary={}) -> bool:
+	var west := -16.7 if up.has("wing") and p.z<=-8.0-margin else -10.5
+	if p.x<west+margin or p.x>10.5-margin or p.z < -13.45+margin or p.z>8.85-margin:
 		return false
 	if absf(p.z+7.82)<margin+0.12:
 		var entry := absf(p.x-6.7)<=1.52-margin
@@ -63,11 +65,12 @@ static func walkable(p:Vector3, margin:float=0.46,up:Dictionary={},free_sites:Ar
 	if absf(p.x-COUNTER.x)<0.68+margin and absf(p.z-COUNTER.z)<1.76+margin:
 		return false
 	for i in RACKS.size():
+		if i>=16 and not up.has("wing"): continue
 		if i in free_sites: continue
 		if i==PROMO and not up.has("promo"): continue
 		if i==COOLER and not up.has("cooler"): continue
 		if i>=14 and not (up.has("sales") or up.has("reserve")): continue
-		var rack:Vector3 = RACKS[i]
+		var rack:Vector3 = grid.get(i,RACKS[i])
 		if absf(p.z-rack.z)<0.48+margin and absf(p.x-rack.x)<1.43+margin:
 			return false
 	if p.x< -9.0 and p.z>6.25:
@@ -76,7 +79,11 @@ static func walkable(p:Vector3, margin:float=0.46,up:Dictionary={},free_sites:Ar
 
 const MOVABLE = [0,1,2,3,4,5,6,7,10,11]
 
+static func row_of(slot:int) -> int:
+	return (slot%CAPACITY)/LANES
+
 static func display_point(rack:Dictionary,site:int,slot:int) -> Vector3:
 	var at := slot_point(site,slot)
-	if rack.get("faced",{}).has(slot/LANES): at.z += 0.145
+	if rack.slots.size()>CAPACITY: at.z += 0.154 if slot<CAPACITY else -0.224
+	elif rack.get("faced",{}).has(row_of(slot)): at.z += 0.145
 	return at

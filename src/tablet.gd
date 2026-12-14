@@ -1,6 +1,7 @@
 extends Control
 const Housing = preload("res://src/tablet_case.gd")
 const District = preload("res://src/district.gd")
+const Business = preload("res://src/business.gd")
 const Store = preload("res://src/store.gd")
 const Copy = preload("res://src/hud_copy.gd")
 const Catalog = preload("res://src/catalog.gd")
@@ -38,6 +39,7 @@ var mail := -1
 var history_index := 0
 var counts:Dictionary
 var quote:Dictionary
+var bills := false
 var local_page := false
 var layout_site := -1
 var stocking := false
@@ -166,6 +168,7 @@ func _signed(n:int) -> String:
 	return ("+" if n>0 else "")+_money(n)
 
 func go(index:int):
+	bills = false
 	local_page = false
 	layout_site = -1
 	replenishment = false
@@ -187,6 +190,7 @@ func go(index:int):
 
 func back():
 	if page==HOME: host._cmd("ui","play")
+	elif page==BANK and bills: _toggle_bills()
 	elif local_page: go(HOME)
 	elif page==BUILD and build_section==3: _section(0)
 	elif cart: _cart(false)
@@ -327,11 +331,11 @@ func _categories():
 	_t("ОТДЕЛЫ",32,164,258,37,14,MUTED,true)
 	for i in Catalog.GROUPS.size():
 		var active := group==i
-		_b(Catalog.GROUPS[i],29,201+46*i,224,42,_category.bind(i),ACCENT if active else "00000000",WHITE if active else INK,18,"Group%d" % i)
+		_b(Catalog.GROUPS[i],29,195+30*i,234,30,_category.bind(i),ACCENT if active else "00000000",WHITE if active else INK,16,"Group%d" % i)
 	if group not in model.s.groups:
 		_t("Отдел ещё закрыт",315,280,755,54,30,INK,true,1)
 		_t("Установите холодильник у входа, чтобы заказать холодные напитки." if group==5 else "Лицензия откроет шесть новых товаров.",315,342,755,45,19,MUTED,false,1)
-		_b("К оборудованию" if group==5 else "Выбрать лицензию",561,411,265,50,_section.bind(1 if group==5 else 0),ACCENT,WHITE)
+		_b("К оборудованию" if group==5 else "Выбрать лицензию",561,411,265,50,_section.bind(1 if group==5 else (4 if group>=6 else 0)),ACCENT,WHITE)
 		return false
 	return true
 
@@ -362,8 +366,10 @@ func _qty(sku:String,n:int):
 func _warehouse():
 	_box(27,91,1098,53,"e5eeef",12)
 	_t("Оптовая база",48,91,259,53,21,INK,true)
-	_box(291,100,526,35,WHITE,8)
-	_t("sklad.local   /   "+("корзина" if cart else "каталог"),316,99,484,35,16,MUTED)
+	if not cart:
+		_b("Собрать по остаткам",551,95,267,45,_suggest,WHITE,ACCENT,17,"Suggest")
+	else:
+		_t("Проверьте заказ перед оплатой",300,99,500,35,16,MUTED)
 	_b("Каталог" if cart else "Корзина   %d   ·   %s" % [quote.boxes,_money(quote.total)],839,95,281,45,_cart.bind(not cart),ACCENT,WHITE,17,"Cart")
 	if cart:
 		_checkout()
@@ -385,10 +391,9 @@ func _warehouse():
 			_quantity(sku,961,y+11)
 			i += 1
 		_t("В свободной сортировке все поставки бесплатны." if model.s.relax else model.shift_forecast()+"   ·   Изменение к базовой цене за коробку. От 3 коробок ещё −6 ₽ за каждую.",296,587,808,40,16,MUTED)
-	_box(28,489,227,126,"f5ebd8",12)
-	_t("Сборная коробка",42,495,200,33,18,INK,true,1)
-	_t("8 шт.   ·   "+_money(model.box_cost("mix")),42,525,200,31,16,MUTED,false,1)
-	_quantity("mix",66,562)
+	_box(28,531,235,96,"f5ebd8",12)
+	_t("Сборная  ·  8 шт.  ·  "+_money(model.box_cost("mix")),32,533,225,37,16,INK,true,1)
+	_quantity("mix",70,575)
 
 func _checkout():
 	_t("Заказ на склад",34,158,590,54,26,INK,true)
@@ -460,13 +465,14 @@ func _price():
 	_t("Скидка действует на весь товар до закрытия. Маржа по сегодняшней закупке.",294,586,820,40,17,MUTED)
 
 func _section(section:int):
+	layout_site = -1
 	page = BUILD
 	build_section = section
 	refresh()
 
 func _equipment():
 	var up:Dictionary = model.s.upgrades
-	var keys := ["cart","bays","promo","cooler"] if build_section==1 else ["door","till","sales","reserve"]
+	var keys := ["cart","bays","promo","cooler"] if build_section==1 else ["door","till","sales","wing" if up.has("sales") else "reserve"]
 	for i in 4:
 		var key:String = keys[i]
 		var item:Array = Store.Equipment.ITEMS[key]
@@ -490,7 +496,10 @@ func _equipment():
 			detail = "Кассир обслуживает покупателей сам. Оплата при вызове."
 			locked = model.s.phase!="open" or model.staffed()
 			caption = "После открытия"
-			if model.staffed(): caption = "На смене до "+Copy.clock(model.s.stats.staff_until)
+			if model.s.minutes<model.s.stats.get("staff_start",0):
+				caption = "Смена с "+Copy.clock(model.s.stats.staff_start)
+				locked = true
+			elif model.staffed(): caption = "На смене до "+Copy.clock(model.s.stats.staff_until)
 			elif not locked: caption = "Вызвать   ·   "+_money(model.hire_cost())
 		_box(32,y,1088,100,WHITE,11)
 		_box(32,y+16,5,68,ACCENT if done else "d6aa59",2)
@@ -499,11 +508,19 @@ func _equipment():
 		_b(caption,854,y+23,241,54,callback,ACCENT,WHITE,18,"Install_"+key).disabled = locked
 
 func _build():
-	_t("Развитие",34,88,178,64,29,INK,true)
-	_b("План зала",224,100,203,45,_section.bind(3),ACCENT if build_section==3 else SOFT,WHITE if build_section==3 else INK,17,"Plan")
-	for j in 3:
+	var sections := ["Лицензии","Оборудование","Зал и касса","План зала","Отделы","Команда","Интерьер"]
+	for j in sections.size():
 		var selected := j==build_section
-		_b(["Ассортимент","Оборудование","Зал и касса"][j],435+j*231,100,222,45,_section.bind(j),ACCENT if selected else SOFT,WHITE if selected else INK,17,"Section%d" % j)
+		_b(sections[j],29+j*157,97,150,46,_section.bind(j),ACCENT if selected else SOFT,WHITE if selected else INK,16,"Plan" if j==3 else "Section%d" % j)
+	if build_section==4:
+		_departments()
+		return
+	if build_section==5:
+		_staff()
+		return
+	if build_section==6:
+		_interior()
+		return
 	if build_section==3:
 		_floorplan()
 		return
@@ -516,7 +533,7 @@ func _build():
 		var group_id := i+1
 		var done:bool = model.regular_count()>=12 if rack else group_id in model.s.groups
 		var value:int = Store.RACK_PRICE if rack else Catalog.UNLOCK[group_id]
-		var detail := "24 места в зале. Установлено %d из 2." % (model.regular_count()-10) if rack else "Лицензия на шесть товаров. Поставки через браузер."
+		var detail := "Мест на стеллаже — %d. Установлено %d из 2." % [model.capacity(),model.regular_count()-10] if rack else "Лицензия на шесть товаров. Поставки через браузер."
 		_box(32,y,1088,100,WHITE,11)
 		if rack:
 			_icon(ICONS[CARE],55,y+20,60,60)
@@ -541,16 +558,20 @@ func _period_go(dir:int):
 	_move(0)
 
 func _bank():
+	if bills:
+		_bills()
+		return
+	_b("Счета и кредит",409,101,278,44,_toggle_bills,SOFT,ACCENT,17,"Bills")
 	var row:Dictionary = _period()
 	_t("Расчётный счёт",35,88,593,66,29,INK,true)
 	var end:int = row.get("cash",model.s.cash)
 	_box(32,169,362,406,"164d4c",16)
 	_t("На начало дня",57,190,295,41,17,"d4e4dd")
 	_t(_money(end-model.delta(row)),57,225,314,64,32,WHITE,true)
-	var parts := [["Продажи",row.revenue],["Закупки",-row.purchases],["Развитие",-row.investment],["Реклама",-row.get("advertising",0)],["Кассир",-row.get("wages",0)]]
+	var parts := [["Продажи",row.revenue],["Закупки",-row.purchases],["Развитие",-row.investment],["Реклама",-row.get("advertising",0)],["Персонал",-row.get("wages",0)],["Прочее",Business.financing(row)]]
 	for i in parts.size():
-		_t(parts[i][0],57,289+36*i,149,38,18,WHITE)
-		_t(_signed(parts[i][1]),180,289+36*i,186,38,18,WHITE,true,2)
+		_t(parts[i][0],57,281+31*i,149,33,18,WHITE)
+		_t(_signed(parts[i][1]),180,281+31*i,186,33,18,WHITE,true,2)
 	_box(58,476,310,1,"65908b")
 	_t("Остаток",57,495,140,48,20,WHITE)
 	_t(_money(end),174,495,192,48,23,WHITE,true,2)
@@ -641,7 +662,7 @@ func _report():
 		return
 	_b("Пополнение",428,101,236,44,_show_replenishment.bind(true),SOFT,ACCENT,17,"Replenishment")
 	_t("Результаты продаж",33,88,384,66,29,INK,true)
-	var sums := [["Выручка",row.revenue],["Себестоимость",row.cost],["Валовая прибыль",row.revenue-row.cost],["Реклама и кассир",row.get("advertising",0)+row.get("wages",0)],["Прибыль за день",model.operating_profit(row)],["Изменение счёта",model.delta(row)]]
+	var sums := [["Выручка",row.revenue],["Себестоимость",row.cost],["Валовая прибыль",row.revenue-row.cost],["Прочие расходы",row.get("advertising",0)+row.get("wages",0)+Business.extra_costs(row)+row.get("waste",0)],["Прибыль за день",model.operating_profit(row)],["Изменение счёта",model.delta(row)]]
 	_box(32,167,408,380,WHITE,14)
 	for i in sums.size():
 		var y := 178+i*59
@@ -673,7 +694,7 @@ func _report():
 	_t("Нет на полке %d шт.   ·   Выше бюджета %d шт.   ·   Ушли из очереди %d чел." % [d.stock,d.price,row.get("walkouts",0)],35,576,830,28,17,MUTED)
 	var sku:String = d.top_stock if d.stock>=d.price else d.top_price
 	var detail:String = ("Чаще не хватало: " if d.stock>=d.price else "Чаще отказывались из-за цены: ")+model.goods[sku].title if sku!="" else "Оставлено корзин на "+_money(row.get("abandoned_value",0))
-	detail += "    ·    Касса 2 — %d чеков за %s    ·    С торца — %d шт." % [row.get("staff_sales",0),_money(row.get("wages",0)),row.get("promo_sales",0)]
+	detail += "    ·    Касса 2 — %d чеков    ·    Персонал %s    ·    С торца — %d шт." % [row.get("staff_sales",0),_money(row.get("wages",0)),row.get("promo_sales",0)]
 	_t(detail,35,605,1070,27,15,MUTED)
 
 func _stocking(enabled:bool):
@@ -697,7 +718,7 @@ func _care():
 	_b("Уборка",742,101,176,45,_stocking.bind(false),SOFT if stocking else ACCENT,INK if stocking else WHITE,18,"Tidy")
 	_b("Выкладка",929,101,187,45,_stocking.bind(true),ACCENT if stocking else SOFT,WHITE if stocking else INK,18,"Stock")
 	_box(33,164,1086,93,"e1ede6",12)
-	var info := [["На полках","%d / %d" % [status.count,model.s.racks.size()*24]],["Заполненность","%d %%" % status.fill],["Порядок товаров","%d %%" % status.order],["Товары на полу",str(status.loose)],["Чужая полка",str(status.wrong)]]
+	var info := [["На полках","%d / %d" % [status.count,model.s.racks.size()*model.capacity()]],["Заполненность","%d %%" % status.fill],["Порядок товаров","%d %%" % status.order],["Товары на полу",str(status.loose)],["Чужая полка",str(status.wrong)]]
 	for i in info.size():
 		_t(info[i][0],42+i*214,173,210,29,16,MUTED,false,1)
 		_t(info[i][1],42+i*214,199,210,47,24,INK,true,1)
@@ -727,7 +748,7 @@ func _care():
 			_:
 				_icon(Products.icon(model.goods.keys().find(task.sku)),46,y+10,36,49)
 				title = model.goods[task.sku].title
-				place = "На полу" if task.type=="floor" else "Стеллаж %d, ряд %d снизу" % [task.id+1,1+int(task.slot/6)]
+				place = "На полу" if task.type=="floor" else "Стеллаж %d, ряд %d снизу" % [task.id+1,1+Store.Layout.row_of(task.slot)]
 		_t(title,104,y,290,70,19,INK,true)
 		_t(place,425,y,396,70,18,MUTED)
 		_b("Показать в зале",873,y+11,222,47,host._cmd.bind("locate",task),ACCENT,WHITE,17,"Find%d" % i)
@@ -839,6 +860,7 @@ func _wallpaper(index:int):
 	go(HOME)
 
 func _open_district():
+	offset = 0
 	page = REPORT
 	local_page = true
 	refresh()
@@ -873,8 +895,10 @@ func _district():
 		y += 70
 	y = 319
 	var stock := Store.Fresh.list_stock(s)
-	for sku in District.LIFE:
-		if not stock.has(sku): continue
+	var keys := stock.keys()
+	keys.sort_custom(func(a,b): return stock[a].last<stock[b].last)
+	_pages(keys.size(),4,938,273)
+	for sku in keys.slice(offset*4,offset*4+4):
 		var row:Dictionary = stock[sku]
 		_box(590,y,523,1,LINE)
 		_t(model.goods[sku].title,591,y+3,317,31,18,INK,true)
@@ -923,3 +947,107 @@ func _floorplan():
 		var button := _b(text,x,y,244,72,_choose_site.bind(site),ACCENT if selected else ("f2ede1" if index<0 else SOFT),WHITE if selected else INK,16,"Site%d" % site)
 		button.disabled = not prep or site in [8,9] or (index<0 and layout_site<0)
 	_t("ВХОД",44,558,1054,35,14,MUTED,true,1)
+	_t("G в зале — перенос по сетке",55,558,434,35,15,MUTED)
+	if layout_site>=0 and model.regular_count()>10:
+		var r:int = model.rack_index(layout_site)
+		var empty:bool = model.s.racks[r].slots.count("")==model.capacity()
+		_b(("Продать   ·   96 ₽" if not model.s.relax else "Убрать стеллаж") if empty else "Освободите стеллаж",795,553,289,43,_sell.bind(r),SOFT,JAM,16,"Sell").disabled = not empty
+
+func _sell(r:int):
+	layout_site = -1
+	host._cmd("sell_rack",r)
+
+func _suggest():
+	host._cmd("restock")
+	if model.s.basket: _cart(true)
+
+func _toggle_bills():
+	bills = not bills
+	_move(0)
+
+func _bills():
+	var s:Dictionary = model.s
+	var b:Dictionary = s.business
+	_t("Счета и кредит",33,85,492,68,28,INK,true)
+	_b("К операциям",887,98,231,45,_toggle_bills,SOFT,ACCENT)
+	if s.relax:
+		_t("В свободной сортировке нет счетов и кредитов.",45,270,1058,79,22,MUTED,false,1)
+		return
+	_box(34,171,525,415,WHITE,14)
+	_box(578,171,539,415,WHITE,14)
+	_t("Содержание магазина",59,184,461,56,23,INK,true)
+	_t("Оплата в конце дня %d" % (s.day+(7-s.day%7)%7),59,239,450,42,18,MUTED)
+	var values := [["Аренда за сегодня",Business.rent(s)],["Электричество за сегодня",Business.power(s)],["Начислено до сегодня",b.rent+b.energy],["Просрочено",b.overdue]]
+	for i in values.size():
+		_t(values[i][0],59,290+i*47,324,44,17,INK)
+		_t(_money(values[i][1]),372,290+i*47,156,44,19,INK,true,2)
+	_b("Погасить долг по счетам",59,507,472,51,host._cmd.bind("repay","overdue"),ACCENT,WHITE,18,"PayBill").disabled = b.overdue<=0 or s.cash==0
+	_t("Кредит на развитие",606,184,470,56,23,INK,true)
+	_t("Осталось вернуть",606,236,468,40,17,MUTED)
+	_t(_money(b.debt),606,275,465,65,35,INK,true)
+	_t("Получите 600 ₽. Комиссия за весь срок — 60 ₽.",606,352,493,38,17,INK)
+	_t("По воскресеньям списываем до 220 ₽.",606,392,493,38,17,INK)
+	_t("При нехватке денег долг перейдёт на следующую неделю.",606,437,494,38,15,MUTED)
+	if b.debt:
+		_b("Вернуть   ·   "+_money(mini(b.debt,s.cash)),605,507,482,51,host._cmd.bind("repay","debt"),ACCENT,WHITE,18,"Repay").disabled = s.cash==0
+	else:
+		_b("Взять 600 ₽" if s.phase=="prep" else "Доступно до открытия",605,507,482,51,host._cmd.bind("borrow"),ACCENT,WHITE,18,"Borrow").disabled = s.phase!="prep"
+
+func _staff():
+	var s:Dictionary = model.s
+	_t("Смены на сегодня",36,155,412,55,24,INK,true)
+	_t("Оплата при записи. Обучение ускоряет работу во все следующие смены.",402,158,712,49,16,MUTED,false,2)
+	for i in 4:
+		var key:String = Business.ROLES.keys()[i]
+		var role:Array = Business.ROLES[key]
+		var shift := Business.schedule(s,key)
+		var y := 217+98*i
+		_box(31,y,1090,89,WHITE,12)
+		_t(role[0]+"   ·   "+_money(role[1]),53,y+6,408,37,20,INK,true)
+		_t(role[2],53,y+42,475,36,16,MUTED)
+		var locked:String = ""
+		if s.relax: locked = "Свободная сортировка"
+		elif key=="cashier" and not s.upgrades.has("till"): locked = "Нужна вторая касса"
+		elif key=="loader" and not (s.upgrades.has("bays") or s.upgrades.has("reserve")): locked = "Нужны ячейки на складе"
+		elif shift: locked = "%s – %s    ·    Готово %d" % [Copy.clock(shift.start),Copy.clock(shift.until),s.stats.staff_sales if key=="cashier" else shift.work]
+		elif s.phase!="prep": locked = "Запись до открытия"
+		if locked: _t(locked,516,y+16,349,56,17,ACCENT,true,1)
+		else:
+			for n in 2:
+				_b(["09 – 13","16 – 20"][n],527+169*n,y+21,159,47,host._cmd.bind("book",key,Business.SHIFTS[n]),ACCENT,WHITE,17,"Book_%s_%d" % [key,n])
+		var done:bool = s.business.trained.has(key)
+		_b("Обучен" if done else "Обучить  ·  95 ₽",886,y+21,211,47,host._cmd.bind("train",key),SOFT,INK,17,"Train_"+key).disabled = done or s.relax or s.phase!="prep"
+
+func _departments():
+	_t("Оснащение для шести товаров каждого отдела устанавливается при выкладке.",35,151,1080,46,17,MUTED)
+	for i in 5:
+		var y := 199+i*86
+		var id := i+6
+		_box(31,y,1090,78,WHITE,10)
+		for n in 3: _icon(Products.icon(33+i*6+n),46+48*n,y+11,41,55)
+		_t(Catalog.GROUPS[id],218,y+4,380,39,20,INK,true)
+		_t(Business.FITTINGS[i],218,y+39,382,32,16,MUTED)
+		_t(["Срок 2–3 дня","Срок 4–6 дней","Срок 3–9 дней","Срок 10–14 дней","Без списаний"][i],602,y+9,215,59,17,MUTED)
+		var done:bool = id in model.s.groups
+		var text := "Открыто" if done else ("Открыть" if model.s.relax else "Открыть   ·   "+_money(Catalog.UNLOCK[id]))
+		_b(text,856,y+15,238,47,host._cmd.bind("unlock",id),ACCENT,WHITE,17,"Dept%d" % id).disabled = done or model.s.phase!="prep"
+
+func _interior():
+	var b:Dictionary = model.s.business
+	_t("Отделка и освещение",36,155,452,55,24,INK,true)
+	_t("Работы доступны до открытия. Возврат к исходной отделке бесплатный.",451,156,662,47,16,MUTED,false,2)
+	for i in 3:
+		var key:String = Business.DECOR.keys()[i]
+		var row:Array = Business.DECOR[key]
+		var y := 223+97*i
+		var current:int = b.decor.get(key,0)
+		_box(31,y,1090,84,WHITE,12)
+		_t(row[0],54,y+6,319,37,21,INK,true)
+		_t("Смена оттенка бесплатно" if key=="lights" and current>0 else ("Бесплатно" if model.s.relax else "Замена   ·   "+_money(row[1])),54,y+42,315,32,16,MUTED)
+		for n in 3:
+			var selected := current==n
+			_b(row[2][n],398+n*235,y+19,224,46,host._cmd.bind("decor",key,n),ACCENT if selected else SOFT,WHITE if selected else INK,17,"Finish_%s_%d" % [key,n]).disabled = model.s.phase!="prep"
+	_box(31,516,1090,94,WHITE,12)
+	_t("Второй ряд",54,519,570,41,20,INK,true)
+	_t("Вдвое больше мест. За каждой упаковкой можно поставить такую же.",54,561,766,38,16,MUTED)
+	_b("Установлен" if b.deep else ("Установить" if model.s.relax else "Установить   ·   185 ₽"),810,540,281,47,host._cmd.bind("deep"),ACCENT,WHITE,17,"Deep").disabled = b.deep or model.s.phase!="prep"

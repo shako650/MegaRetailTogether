@@ -21,25 +21,25 @@ func _ready():
 	NavigationServer3D.region_set_use_async_iterations(region.get_rid(),false)
 	rebuild({})
 
-func rebuild(up:Dictionary,free_sites:Array=[]):
-	if layout_key==hash([up,free_sites]): return
-	layout_key = hash([up,free_sites])
+func rebuild(up:Dictionary,free_sites:Array=[],grid:Dictionary={}):
+	if layout_key==hash([up,free_sites,grid]): return
+	layout_key = hash([up,free_sites,grid])
 	# Share exact vertices between walkable grid cells. No runtime mesh baking required.
 	var nav := NavigationMesh.new()
 	var verts := PackedVector3Array()
 	var faces := []
 	var step := 0.5
+	var columns := 56 if up.has("wing") else 43
 	for iz in 50:
-		for ix in 43:
-			var p := Vector3(-10.5+ix*step,0,-13.5+iz*step)
+		for ix in columns:
+			var p := Vector3(10.5-(columns-1-ix)*step,0,-13.5+iz*step)
 			var n := verts.size()
 			verts.append(p)
 			if ix==0 or iz==0: continue
 			var c := p-Vector3(0.25,0,0.25)
 			var entrance := c.z>=8.25 and absf(c.x-2)<1.17
-			var public_area := c.z> -7.5 or (up.has("sales") and c.x< -3.58)
-			if entrance or (public_area and c.z<8.5 and L.walkable(c,0.42,up,free_sites)):
-				faces.append(PackedInt32Array([n-44,n-43,n,n-1]))
+			if entrance or (c.z<8.5 and L.walkable(c,0.42,up,free_sites,grid)):
+				faces.append(PackedInt32Array([n-columns-1,n-columns,n,n-1]))
 	nav.vertices = verts
 	for face in faces:
 		nav.add_polygon(face)

@@ -1,7 +1,11 @@
 extends RefCounted
 
 const WEEK = ["Понедельник","Вторник","Среда","Четверг","Пятница","Суббота","Воскресенье"]
-const LIFE = {"milk":3,"latte":2,"orange":4,"berry":5}
+const LIFE = {"milk":3,"latte":2,"orange":4,"berry":5,
+	"baton":2,"rye":3,"bun":2,"roll":2,"bagel":3,"croissant":2,
+	"apple":5,"pear":4,"mandarin":6,"tomato":4,"cucumber":4,"carrot":6,
+	"kefir":4,"yogurt":5,"cream":5,"butter":9,"cheese":8,"curd":3,
+	"dumplings":14,"peas":12,"fries":12,"pizza":10,"ice":10,"cherry":12}
 # Each regular gets a single time window. Other visitors use the remaining outfits.
 const LOCALS = {
 	"watch":{"style":7,"time":540,"title":"Мужчина с часами","list":["milk","corn"],"budget":26,"wait":26.0},

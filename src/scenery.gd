@@ -113,6 +113,8 @@ func _shell():
 	mat.set_shader_parameter("aggregate",preload("res://art/surfaces/terrazzo_tiles_diff_1k.jpg"))
 	mat.set_shader_parameter("relief",preload("res://art/surfaces/terrazzo_tiles_nor_gl_1k.jpg"))
 	mat.set_shader_parameter("packed_map",preload("res://art/surfaces/terrazzo_tiles_arm_1k.jpg"))
+	floor_mat = mat
+	mat.set_shader_parameter("oak",preload("res://art/surfaces/oak_veneer_01_diff_1k.jpg"))
 	tile.material_override = mat
 	tile.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(tile)
@@ -137,10 +139,9 @@ func _shell():
 		var x:float = (segment.x+segment.y)*0.5
 		var w:float = segment.y-segment.x
 		_slab(Vector3(x,2.45,-7.85),Vector3(w,4.9,0.24),"f8edd6")
-		surface(Vector3(x,2.45,-7.706),Vector3(w,4.9,0.041),"white_plaster_02","e6e5dc",Vector2(1.5,1.35))
+		plaster.append(surface(Vector3(x,2.45,-7.706),Vector3(w,4.9,0.041),"white_plaster_02","e6e5dc",Vector2(1.5,1.35)))
 	for x in [-9.65,-2.35]:
 		_slab(Vector3(x,3.8,-7.85),Vector3(1.6,2.2,0.24),"e6e5dc")
-	_slab(Vector3(-10.65,2.45,-10.65),Vector3(0.3,4.9,5.9),TEAL)
 	_slab(Vector3(-7.12,2.45,-13.6),Vector3(7.23,4.9,0.29),"e0dbca")
 	surface(Vector3(-7.09,-0.009,-10.65),Vector3(6.96,0.032,5.75),"concrete_floor_02","e8e4d7",Vector2(2,1.5))
 	light_at(Vector3(-7.5,3.94,-10.84),"fff8e7",0.58,5.6)
@@ -465,3 +466,29 @@ func rack(i:int):
 	for j in range(first,get_child_count()): nodes.append(get_child(j))
 	rack_nodes.append({"visual":visual,"body":collider,"nodes":nodes})
 	built += 1
+
+var floor_mat:ShaderMaterial
+var plaster := []
+var strips := []
+var last_finish := -1
+
+func decorate(decor:Dictionary):
+	if last_finish==hash(decor): return
+	last_finish = hash(decor)
+	floor_mat.set_shader_parameter("finish",decor.get("floor",0))
+	for wall in plaster:
+		wall.material_override.albedo_color = Color(["e6e5dc","93ad98","c78870"][decor.get("walls",0)])
+	var level:int = decor.get("lights",0)
+	if level and not strips:
+		for x in [-5.8,0.2]:
+			for z in [-1,3]:
+				var p := Vector3(x,4.23,z)
+				k.box(p,Vector3(2.4,0.087,0.13),"2a393a")
+				k.box(p-Vector3.UP*0.058,Vector3(2.32,0.045,0.11),"fff6d8")
+				for dx in [-0.9,0.9]: k.cyl(p+Vector3(dx,0.3,0),0.015,0.6,"697070")
+				strips.append(k.finish(self))
+				light_at(p-Vector3.UP*0.16,"fdf3e4",0.48,5.2)
+				strips.append(get_child(-1))
+	for piece in strips:
+		piece.visible = level>0
+		if piece is OmniLight3D: piece.light_color = Color("ffd099" if level==1 else "eff8ff")

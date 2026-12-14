@@ -47,8 +47,42 @@ func _gate(key:String,x:float,title:String):
 	k.box(at+Vector3(0,2.67,0.12),Vector3(1.62,0.12,0.1),BRASS)
 	k.finish(world)
 
+func _wing():
+	var first:int = world.get_child_count()
+	var wall := Vector3(-10.65,2.45,-10.65)
+	var size := Vector3(0.3,4.9,5.9)
+	world.body(wall,size)
+	k.box(wall,size,STEEL)
+	k.finish(world)
+	_group("west_wall",first)
+	first = world.get_child_count()
+	for slab in [
+		[Vector3(-13.85,-0.15,-10.72),Vector3(6.4,0.3,5.96)],
+		[Vector3(-16.85,2.45,-10.72),Vector3(0.3,4.9,5.96)],
+		[Vector3(-13.75,2.45,-7.85),Vector3(6.3,4.9,0.29)],
+		[Vector3(-13.75,2.45,-13.6),Vector3(6.3,4.9,0.29)]]:
+		world.body(slab[0],slab[1])
+		k.box(slab[0],slab[1],"dcd9ce")
+	world.surface(Vector3(-13.755,-0.009,-10.65),Vector3(6.37,0.032,5.75),"concrete_floor_02","e8e4d7",Vector2(2,1.5))
+	k.box(Vector3(-13.85,4.96,-10.72),Vector3(6.4,0.2,5.96),"cecdc7")
+	for i in 6:
+		k.box(Vector3(-13.77,4.84,-7.7-i*1.193),Vector3(6.28,0.033,0.031),STEEL)
+		k.box(Vector3(-16.18+i*1.2,4.84,-10.72),Vector3(0.032,0.035,5.96),STEEL)
+	for x in [-15.1,-12.15]:
+		k.box(Vector3(x,4.47,-11.1),Vector3(0.237,0.131,2.846),DARK)
+		k.box(Vector3(x,4.39,-11.1),Vector3(0.2,0.039,2.812),"fffdf4")
+		for dz in [-1,1]:
+			k.box(Vector3(x,4.69,-11.1+dz),Vector3(0.02,0.34,0.02),DARK)
+	k.box(Vector3(-16.65,1.24,-10.75),Vector3(0.12,2.48,5.45),"97a692")
+	k.box(Vector3(-13.62,2.63,-13.41),Vector3(6.07,0.57,0.12),WINE)
+	world.label3(Vector3(-13.62,2.63,-13.33),"Р Я Б И Н А",0.31,WHITE)
+	k.finish(world)
+	world.light_at(Vector3(-13.6,4.2,-10.45),"fffaeb",0.83,6.6)
+	_group("wing",first)
+
 func build(scene):
 	world = scene
+	_wing()
 	_gate("shutter",-2.35,"ПРОХОД НА СКЛАД")
 	_gate("partition",-9.65,"СВОБОДНАЯ ПЛОЩАДЬ")
 	var start:int = world.get_child_count()
@@ -150,7 +184,8 @@ func _register():
 
 func sync(model):
 	var up:Dictionary = model.s.upgrades
-	for key in ["cart","door","sales","reserve","bays","till"]: _toggle(key,up.has(key))
+	_toggle("west_wall",not up.has("wing"))
+	for key in ["wing","cart","door","sales","reserve","bays","till"]: _toggle(key,up.has(key))
 	_toggle("shutter",not up.has("door"))
 	_toggle("partition",not (up.has("sales") or up.has("reserve")))
 	staff.visible = model.staffed() or model.s.guests.values().any(func(g): return g.mode=="paying")

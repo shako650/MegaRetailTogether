@@ -62,7 +62,7 @@ func _trade():
 	for key in ["campaign","sales","advertising","ledger"]: m.s.stats.erase(key)
 	check(m.save(SAVE),"write old format")
 	m = Store.new()
-	check(m.restore(SAVE) and m.s.version==5 and m.s.stats.legacy and not m.s.basket,"upgrade v1")
+	check(m.restore(SAVE) and m.s.version==6 and m.s.stats.legacy and not m.s.basket,"upgrade v1")
 
 func _campaign():
 	var m := Store.new()

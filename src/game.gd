@@ -11,6 +11,7 @@ var store
 var weather := preload("res://src/weather.gd").new()
 var world := Scenery.new()
 var inventory := Inventory.new()
+var crew := preload("res://src/crew.gd").new()
 var crowd := Crowd.new()
 var ui := UI.new()
 var sounds := Sounds.new()
@@ -19,6 +20,10 @@ var eye := Camera3D.new()
 var menu_cam := Camera3D.new()
 var target := {}
 var pushing := false
+var moving_site := -1
+var repeat_row := -1
+var repeat_rack := -1
+var repeat_delay := 0.0
 var stride := 0.0
 var prefs := {"volume":66,"sense":40,"quality":1,"hud":0,"wall":0}
 var settings_path := "user://settings.cfg"
@@ -35,6 +40,7 @@ func _ready():
 	add_child(weather)
 	add_child(inventory)
 	add_child(crowd)
+	add_child(crew)
 	add_child(sounds)
 	crowd.footstep.connect(sounds.customer_step)
 	ui.preferences = prefs
@@ -68,6 +74,7 @@ func _avatar():
 func _use_store(model):
 	pushing = false
 	crowd.clear()
+	crew.reset()
 	store = model
 	ui.model = model
 	store.changed.connect(_sync)
@@ -84,7 +91,7 @@ func _use_store(model):
 
 func _sync():
 	if ui.locator.item: _refresh_locator()
-	crowd.rebuild(store.s.upgrades,store.free_sites())
+	crowd.rebuild(store.s.upgrades,store.free_sites(),store.s.business.grid)
 	inventory.sync(store,world)
 	weather.update_day(world,store.s,0.0)
 	ui.update_hud()
@@ -127,6 +134,8 @@ func _apply_settings():
 	get_viewport().scaling_3d_scale = 0.8 if prefs.quality==0 else 1.0
 
 func change(next:String):
+	moving_site = -1
+	repeat_row = -1
 	ui.display(next)
 	var playing := next=="play"
 	if playing:
@@ -203,12 +212,12 @@ func _command(op:String,a:Variant=null,b:Variant=null):
 				ui.show_notice("Отойдите от места установки")
 				return
 			if op=="relocate" or (op=="rack" and store.next_site()>=0):
-				var p:Vector3 = L.RACKS[b if op=="relocate" else store.next_site()]
+				var p:Vector3 = store.site_at(b if op=="relocate" else store.next_site())
 				if absf(player.position.x-p.x)<1.86 and absf(player.position.z-p.z)<0.89:
 					ui.show_notice("Отойдите от места установки стеллажа")
 					return
+			if op in ["sell_rack","relocate"]: ui.locator.clear()
 			if store.act(op,a,b):
-				if op=="relocate": ui.locator.clear()
 				if store.s.phase=="report":
 					change("report")
 				elif op=="next" and a==true:
@@ -241,6 +250,15 @@ func _input(event:InputEvent):
 				KEY_X:
 					ui.locator.clear()
 					ui.update_hud()
+				KEY_G:
+					if moving_site>=0:
+						moving_site = -1
+					elif not store.hand() and not pushing and store.s.phase=="prep":
+						_aim()
+						var id:int = target.get("id",-1)
+						if target.get("type") in ["rack","empty_rack"] and store.site_of(id) in L.MOVABLE:
+							moving_site = store.site_of(id)
+					_aim()
 				KEY_E: interact(true)
 				KEY_R:
 					_aim()
@@ -256,10 +274,20 @@ func _input(event:InputEvent):
 			if not mouse_lock or Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
 				var sensitivity:float = 0.00042+prefs.sense*0.000042
 				_turn_view(-event.screen_relative*sensitivity)
+		elif event is InputEventMouseButton and not event.pressed:
+			if event.button_index==MOUSE_BUTTON_LEFT: repeat_row = -1
 		elif event is InputEventMouseButton and event.pressed:
 			match event.button_index:
-				MOUSE_BUTTON_LEFT: interact(false)
+				MOUSE_BUTTON_LEFT:
+					var was_box:bool = store.hand().get("box",false)
+					interact(false)
+					if was_box and target.get("type")=="rack" and store.hand().get("box",false):
+						repeat_row = L.row_of(target.slot)
+						repeat_rack = target.id
+						repeat_delay = 0.33
 				MOUSE_BUTTON_RIGHT:
+					moving_site = -1
+					repeat_row = -1
 					if not store.hand().is_empty(): store.act("drop",_drop_position())
 
 func _turn_view(delta:Vector2):
@@ -295,10 +323,12 @@ func _physics_process(dt:float):
 	store.tick(dt)
 	world.set_minutes(int(store.s.minutes))
 	crowd.advance(store,dt)
+	crew.advance(store,dt,inventory.products.meshes.crate)
 	inventory.animate(dt,stride)
 	weather.update_day(world,store.s,dt)
 	_doors(dt)
 	_aim()
+	_repeat_place(dt)
 
 func _push(dt:float):
 	var base := Vector3(player.position.x,0,player.position.z)
@@ -339,6 +369,14 @@ func _aim():
 	inventory.frame.hide()
 	inventory.ghost.hide()
 	target = {}
+	if moving_site>=0:
+		var point := (player.position-player.basis.z*3.1).snapped(Vector3.ONE*0.25)
+		point.y = 0
+		var ok:bool = store.can_move(moving_site,point) and not L.blocked(player.position,point,1.43,0.48,0.44)
+		target = {"type":"move_grid","point":point,"ok":ok}
+		inventory.highlight(point+Vector3.UP*1.09,Vector3(2.84,2.18,0.95),0,not ok,true)
+		ui.context(target)
+		return
 	if pushing:
 		target = {"type":"pushing"}
 		ui.context(target)
@@ -351,7 +389,7 @@ func _aim():
 		var obj:StaticBody3D = hit.collider
 		var kind:String = obj.get_meta("kind","")
 		var id:int = obj.get_meta("id",-1)
-		if kind=="bay" and store.storage_at("bay",id)!=-1:
+		if kind=="bay" and store.storage_at("bay",id)!=-1 and not store.s.floor[store.storage_at("bay",id)].has("carrier"):
 			id = store.storage_at("bay",id)
 			kind = "floor"
 			obj = inventory.floor_items[id]
@@ -396,24 +434,28 @@ func _rack_focus(id:int,hit:Vector3,h:Dictionary):
 	if h and not store.accepts(id,h.items[0]):
 		target = {"reason":"drinks" if site==L.COOLER else "one"}
 		return
-	var p:Vector3 = hit-L.RACKS[site]
+	var p:Vector3 = hit-store.site_at(site)
 	var row := clampi(roundi((p.y-L.BASE-0.155)/L.PITCH),0,L.LEVELS-1)
 	var col := clampi(roundi(p.x/L.STEP+2.5),0,L.LANES-1)
 	var rack:Dictionary = store.s.racks[id]
 	var best := -1
 	var distance := 999
-	for j in L.CAPACITY:
-		if (rack.slots[j]=="")==h.is_empty(): continue
-		var diff := absi(floori(j/6.0)-row)*9+absi(j%6-col)
+	for j in store.capacity():
+		if h:
+			if not store.fits(id,j,h.items[0]): continue
+		elif rack.slots[j]=="": continue
+		var diff := absi(L.row_of(j)-row)*16+absi(j%6-col)
+		if h and j>=L.CAPACITY: diff += 6
 		if diff<distance and (h or diff<=1):
 			distance = diff
 			best = j
 	if best<0:
 		if h: target = {"reason":"full"}
+		elif site in L.MOVABLE and store.s.phase=="prep": target = {"type":"empty_rack","id":id}
 		return
 	var at:Vector3 = store.slot_pos(id,best)
 	var code:String = h.items[0] if h else rack.slots[best]
-	var label:String = rack.labels[floori(best/6.0)]
+	var label:String = rack.labels[L.row_of(best)]
 	var wrong := label!="" and label!=code
 	target = {"type":"rack","id":id,"slot":best}
 	inventory.highlight(at+Vector3.UP*0.207,Vector3(0.381,0.412,0.388),0,wrong)
@@ -423,6 +465,11 @@ func interact(use:bool):
 	_aim()
 	var h:Dictionary = store.hand()
 	match target.get("type",""):
+		"move_grid":
+			if not use and target.ok:
+				ui.locator.clear()
+				if store.act("move_grid",moving_site,target.point): moving_site = -1
+			return
 		"pushing":
 			if use: pushing = false
 			return
@@ -441,12 +488,15 @@ func interact(use:bool):
 		store.act("split",_drop_position())
 		return
 	match target.get("type",""):
-		"floor": store.act("unpack" if use else "lift",target.id)
+		"floor":
+			if store.act("unpack" if use else "lift",target.id) and store.hand().get("box",false):
+				sounds.package_sound("crate")
 		"rack":
 			var r:int = target.id
 			var slot:int = target.slot
 			if store.act("slot",r,slot) and h:
-				inventory.settle(store.s.racks[r],r,slot)
+				inventory.settle(store,r,slot)
+				sounds.package_sound(store.goods[store.s.racks[r].slots[slot]].shape)
 		"sign": change("tablet")
 		"mud":
 			var point:Vector3 = store.s.mud[target.id]
@@ -457,3 +507,17 @@ func interact(use:bool):
 		"till":
 			if store.can_wipe(): store.act("wipe")
 			else: store.act("serve")
+
+func _repeat_place(dt:float):
+	if repeat_row<0: return
+	var h:Dictionary = store.hand()
+	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or not h.get("box",false) or target.get("type")!="rack" or target.id!=repeat_rack or L.row_of(target.slot)!=repeat_row:
+		repeat_row = -1
+		return
+	if store.s.racks[repeat_rack].labels[repeat_row]!=h.items[0]:
+		repeat_row = -1
+		return
+	repeat_delay -= dt
+	if repeat_delay<=0:
+		repeat_delay = 0.15
+		interact(false)

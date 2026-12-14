@@ -301,12 +301,15 @@ func _summary(p:Control,y:int,w:int):
 	var s:Dictionary = model.s.stats
 	var rows := [["Покупателей   %d" % s.visits,"Продано   %d шт." % s.sold],
 		["Выручка",Copy.rubles(s.revenue)],["Себестоимость проданного",Copy.rubles(-s.cost)],
-		["Реклама и кассир",Copy.rubles(-s.advertising-s.wages)],["Закупки и развитие",Copy.rubles(-s.purchases-s.investment)],
+		["Реклама и персонал",Copy.rubles(-s.advertising-s.wages)],
+		["Аренда, свет и комиссия",Copy.rubles(-Store.Business.extra_costs(s))],
+		["Закупки и развитие",Copy.rubles(-s.purchases-s.investment)],
+		["Кредит, платежи и продажа мебели",Copy.rubles(Store.Business.financing(s))],
 		["Изменение баланса",Copy.rubles(model.delta(s))],["Прибыль за день",Copy.rubles(model.operating_profit(s))]]
 	for i in rows.size():
-		var line := panel(p,Rect2(34,y+51*i,w-68,46),(MILK if i%2==0 else PAPER) if i!=6 else "cfe4dc",3)
-		label(line,rows[i][0],Rect2(19,0,w-104,46),18,INK,i>=5)
-		label(line,str(rows[i][1]),Rect2(19,0,w-104,46),19,INK,true,2)
+		var line := panel(p,Rect2(34,y+40*i,w-68,37),(MILK if i%2==0 else PAPER) if i!=rows.size()-1 else "cfe4dc",3)
+		label(line,rows[i][0],Rect2(19,0,w-104,37),18,INK,i>=7)
+		label(line,str(rows[i][1]),Rect2(19,0,w-104,37),19,INK,true,2)
 	var note := "Списано на %s    ·    Репутация %d / 100    ·    Завтра %s" % [Copy.rubles(s.get("waste",0)),model.reputation(),model.District.weekday(model.s.day+1).to_lower()]
 	if model.tutorial_step()=="report":
 		note = "Валовая прибыль   ·   Выручка %s − себестоимость %s = %s" % [
@@ -323,7 +326,7 @@ func _report():
 	var stats:Dictionary = model.s.stats
 	label(p,"Не купили, шт.   ·   Нет на полке %d   ·   Выше бюджета %d" % [d.stock,d.price],Rect2(36,503,650,31),17,INK,true)
 	label(p,"Ушли из очереди %d чел.   ·   Оставили корзины на %s" % [stats.get("walkouts",0),Copy.rubles(stats.get("abandoned_value",0))],Rect2(36,539,650,33),17,DIM)
-	label(p,"Касса 2   ·   Чеков %d   ·   Зарплата %s      С торца продано %d шт." % [stats.staff_sales,Copy.rubles(stats.wages),stats.promo_sales],Rect2(36,577,650,33),17,DIM)
+	label(p,"Касса 2   ·   Чеков %d   ·   Зарплаты %s      С торца продано %d шт." % [stats.staff_sales,Copy.rubles(stats.wages),stats.promo_sales],Rect2(36,577,650,33),17,DIM)
 	if model.tutorial_step()=="report":
 		label(p,"Закупки уменьшают баланс. В себестоимость входят проданные товары.",Rect2(36,602,650,25),15,DIM)
 		btn(p,"Развитие со следующего дня",Rect2(35,630,322,60),_cmd.bind("next",true),LINE,INK,17).name = "NextWithUpgrades"

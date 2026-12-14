@@ -9,13 +9,15 @@ const ITEMS = {
 	"door":["Боковая дверь",145,"Прямой проход на склад слева от холодильников."],
 	"till":["Вторая касса",320,"Справа в зале. Кассира можно вызвать на четыре часа."],
 	"sales":["Соседнее помещение · зал",480,"Два стеллажа и ещё 48 мест. Вход в дальнем левом углу."],
+	"wing":["Западное крыло",520,"Ещё два стеллажа за соседним залом. Аренда и свет +7 ₽ в день."],
 	"reserve":["Соседнее помещение · склад",390,"18 ячеек для коробок. Вход в дальнем левом углу."],
 }
 const WAGE = 18
 const HOURS = 4
-const SITES = {"promo":[12],"cooler":[13],"sales":[14,15]}
+const SITES = {"promo":[12],"cooler":[13],"sales":[14,15],"wing":[16,17]}
 
 static func conflicts(up:Dictionary,key:String) -> bool:
+	if key=="wing": return not up.has("sales")
 	return (key=="sales" and up.has("reserve")) or (key=="reserve" and up.has("sales"))
 
 static func occupied(key:String,p:Vector3) -> bool:

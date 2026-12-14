@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Business = preload("res://src/business.gd")
 const District = preload("res://src/district.gd")
 const Fresh = preload("res://src/freshness.gd")
 const Catalog = preload("res://src/catalog.gd")
@@ -13,7 +14,8 @@ const Equipment = preload("res://src/equipment.gd")
 const LEGACY_FILE = "user://retail_v1.sav"
 const PREVIOUS_FILE = "user://retail_v3.sav"
 const CARE_FILE = "user://retail_v4.sav"
-const FILE = "user://retail_v5.sav"
+const DISTRICT_FILE = "user://retail_v5.sav"
+const FILE = "user://retail_v6.sav"
 const RACK_PRICE = 160
 const MIX_PRICE = 56
 const AD_FEE = 12
@@ -42,7 +44,7 @@ func _init(relax:bool=false, teach:bool=false):
 	var prices := {}
 	for sku in goods:
 		prices[sku] = goods[sku].price
-	s = {"version":5,"upgrades":{},"cart_pos":Layout.CART_START,"basket":{},"read":{},"cash":1000,"day":1,"relax":relax,"phase":"prep","minutes":480.0,
+	s = {"version":6,"business":Business.initial(),"upgrades":{},"cart_pos":Layout.CART_START,"basket":{},"read":{},"cash":1000,"day":1,"relax":relax,"phase":"prep","minutes":480.0,
 		"prices":prices,"groups":[0,1],"racks":[],"floor":{},"hands":{},"next":1,
 		"guests":{},"queue":[],"delay":0.0,"stats":_empty_stats(),"history":[],
 		"player":Layout.START,"yaw":0.0,"pitch":-0.09}
@@ -96,10 +98,10 @@ func _empty_stats() -> Dictionary:
 
 func _add_rack(site:int=-1):
 	var slots := []
-	slots.resize(Layout.CAPACITY)
+	slots.resize(capacity())
 	slots.fill("")
 	var angles := []
-	angles.resize(Layout.CAPACITY)
+	angles.resize(capacity())
 	angles.fill(0)
 	var rack := {"slots":slots,"angles":angles,"labels":["","","",""]}
 	if site>=0: rack.site = site
@@ -107,7 +109,7 @@ func _add_rack(site:int=-1):
 
 func _put(r:int,slot:int,sku:String,turn:int,cost:int=-1,date:int=0):
 	var rack:Dictionary = s.racks[r]
-	var row := floori(slot/float(Layout.LANES))
+	var row := Layout.row_of(slot)
 	if rack.labels[row]=="":
 		rack.labels[row] = sku
 	rack.slots[slot] = sku
@@ -129,10 +131,9 @@ func _remove(r:int,slot:int):
 		if rack.dates.is_empty(): rack.erase("dates")
 	rack.slots[slot] = ""
 	rack.angles[slot] = 0
-	var row := floori(slot/float(Layout.LANES))
-	for col in Layout.LANES:
-		if rack.slots[row*Layout.LANES+col]!="":
-			return
+	var row := Layout.row_of(slot)
+	for i in row_slots(row):
+		if rack.slots[i]!="": return
 	rack.labels[row] = ""
 
 func _floor_add(items:Array,box:bool,at:Vector3,angle:int,costs:Array=[],dates:Array=[]):
@@ -168,7 +169,7 @@ func drop_spot(at:Vector3, box:bool) -> Variant:
 	for i in 25:
 		var offset := Vector3.RIGHT.rotated(Vector3.UP,i*TAU/8.0) * (ceili(i/8.0)*0.43)
 		var point := base+offset
-		if Layout.walkable(point,0.5 if box else 0.23,s.upgrades,free_sites()) and _free(point,box):
+		if Layout.walkable(point,0.5 if box else 0.23,s.upgrades,free_sites(),s.business.grid) and _free(point,box):
 			return point
 	return null
 
@@ -292,20 +293,20 @@ func featured() -> String:
 	return ["corn","milk","rice","lime","pasta","berry","honey","orange","cocoa","beans","water","cola"][(s.day-1)%12]
 
 func operating_profit(stats:Dictionary) -> int:
-	return stats.revenue-stats.cost-stats.get("waste",0)-stats.get("advertising",0)-stats.get("wages",0)
+	return stats.revenue-Business.extra_costs(stats)-stats.cost-stats.get("waste",0)-stats.get("advertising",0)-stats.get("wages",0)
 
 func delta(stats:Dictionary) -> int:
-	return stats.revenue-stats.purchases-stats.investment-stats.get("advertising",0)-stats.get("wages",0)
+	return stats.revenue+Business.financing(stats)-stats.purchases-stats.investment-stats.get("advertising",0)-stats.get("wages",0)
 
 func inventory_counts() -> Dictionary:
 	var counts := {}
 	for sku in goods: counts[sku] = {"shelf":0,"reserve":0,"correct":0}
 	for rack in s.racks:
-		for j in Layout.CAPACITY:
+		for j in capacity():
 			var sku:String = rack.slots[j]
 			if sku=="" : continue
 			counts[sku].shelf += 1
-			if rack.labels[j/Layout.LANES]==sku: counts[sku].correct += 1
+			if rack.labels[Layout.row_of(j)]==sku: counts[sku].correct += 1
 	for obj in s.floor.values()+s.hands.values():
 		for sku in obj.items: counts[sku].reserve += 1
 	return counts
@@ -318,9 +319,9 @@ func chores() -> Array:
 		tasks.append({"type":"floor","id":id,"sku":item.items[0],"point":item.pos+Vector3.UP*0.23})
 	for r in s.racks.size():
 		var rack:Dictionary = s.racks[r]
-		for slot in Layout.CAPACITY:
+		for slot in capacity():
 			var sku:String = rack.slots[slot]
-			if sku!="" and rack.labels[slot/Layout.LANES]!=sku:
+			if sku!="" and rack.labels[Layout.row_of(slot)]!=sku:
 				tasks.append({"type":"rack","id":r,"slot":slot,"sku":sku,"point":slot_pos(r,slot)+Vector3.UP*0.18})
 	return tasks
 
@@ -344,7 +345,7 @@ func _empty_carton(near:Vector3):
 	for i in 12:
 		var offset := Vector3.RIGHT.rotated(Vector3.UP,i*TAU/6.0)*(0.55+0.5*floorf(i/6.0))
 		var at := Vector3(near.x,0,near.z)+offset
-		if not Layout.walkable(at,0.35,s.upgrades,free_sites()): continue
+		if not Layout.walkable(at,0.35,s.upgrades,free_sites(),s.business.grid): continue
 		if points.values().any(func(other): return at.distance_squared_to(other)<0.42): continue
 		if not _free(at,false): continue
 		var id:int = s.get("cardboard_next",0)
@@ -358,7 +359,7 @@ func supplies() -> Array:
 		result.append({"type":"fill","id":LOCAL,"sku":hand().items[0],"units":hand().items.size(),"mixed":hand().items.count(hand().items[0])!=hand().items.size()})
 	for id in s.floor:
 		var obj:Dictionary = s.floor[id]
-		if obj.box:
+		if obj.box and not obj.has("carrier"):
 			result.append({"type":"box","id":id,"sku":obj.items[0],"units":obj.items.size(),"mixed":obj.items.count(obj.items[0])!=obj.items.size(),"point":obj.pos+Vector3.UP*0.52})
 	return result
 
@@ -392,9 +393,8 @@ func facing(sku:String,from:Vector3) -> Dictionary:
 		for row in Layout.LEVELS:
 			var label:String = rack.labels[row]
 			if label!="" and label!=sku: continue
-			for i in Layout.LANES:
-				var slot:int = row*Layout.LANES+i
-				if rack.slots[slot]!="": continue
+			for slot in row_slots(row):
+				if not fits(r,slot,sku): continue
 				var at := slot_pos(r,slot)
 				var d := from.distance_squared_to(at)+(10000.0 if label=="" else 0.0)
 				if d<score:
@@ -408,18 +408,18 @@ func task_active(task:Dictionary) -> bool:
 	if task.type=="mud": return s.get("mud",{}).has(task.id)
 	if task.type=="cardboard": return s.get("cardboard",{}).has(task.id)
 	if task.type=="wipe": return can_wipe()
-	if task.type in ["floor","box"]: return s.floor.has(task.id)
+	if task.type in ["floor","box"]: return s.floor.has(task.id) and not s.floor[task.id].has("carrier")
 	if task.type=="fill":
-		return hand() and hand().items[0]==task.sku and task.has("slot") and s.racks[task.id].slots[task.slot]=="" and s.racks[task.id].labels[task.slot/Layout.LANES] in ["",task.sku]
+		return hand() and hand().items[0]==task.sku and task.has("slot") and fits(task.id,task.slot,task.sku) and s.racks[task.id].labels[Layout.row_of(task.slot)] in ["",task.sku]
 	if task.id>=s.racks.size(): return false
 	var rack:Dictionary = s.racks[task.id]
-	return rack.slots[task.slot]==task.sku and rack.labels[task.slot/Layout.LANES]!=task.sku
+	return rack.slots[task.slot]==task.sku and rack.labels[Layout.row_of(task.slot)]!=task.sku
 
 func site_of(index:int) -> int:
 	return s.racks[index].get("site",index)
 
 func regular_count() -> int:
-	return s.racks.size()-int(s.upgrades.has("promo"))-int(s.upgrades.has("cooler"))-2*int(s.upgrades.has("sales"))
+	return s.racks.size()-int(s.upgrades.has("promo"))-int(s.upgrades.has("cooler"))-2*int(s.upgrades.has("sales"))-2*int(s.upgrades.has("wing"))
 
 func rack_index(site:int) -> int:
 	for i in s.racks.size():
@@ -428,7 +428,7 @@ func rack_index(site:int) -> int:
 
 func accepts(r:int,sku:String) -> bool:
 	match site_of(r):
-		Layout.COOLER: return goods[sku].group in [1,5]
+		Layout.COOLER: return goods[sku].group in [1,5,8]
 		Layout.PROMO:
 			for label in s.racks[r].labels:
 				if label!="" and label!=sku: return false
@@ -458,7 +458,7 @@ func _stow(kind:String,index:int,actor:int) -> bool:
 func roll_cart(at:Vector3) -> bool:
 	if not s.upgrades.has("cart") or hand(): return false
 	at.y = 0
-	if not Layout.walkable(at,0.54,s.upgrades,free_sites()): return false
+	if not Layout.walkable(at,0.54,s.upgrades,free_sites(),s.business.grid): return false
 	for item in s.floor.values():
 		if not item.has("cart") and Layout.blocked(at,item.pos,0.48,0.4,0.45 if item.box else 0.17):
 			return false
@@ -493,7 +493,7 @@ func hire_cost() -> int:
 	return ceili(minutes*Equipment.WAGE/(Equipment.HOURS*60.0))
 
 func staffed() -> bool:
-	return s.phase=="open" and s.minutes<s.stats.staff_until
+	return s.phase=="open" and s.minutes>=s.stats.get("staff_start",0) and s.minutes<s.stats.staff_until
 
 func _spend(price:int, bucket:String) -> bool:
 	if s.relax: return true
@@ -510,6 +510,45 @@ func act(op:String, a:Variant=null, b:Variant=null, actor:int=LOCAL) -> bool:
 		return false
 	var held := hand(actor)
 	match op:
+		"restock":
+			var suggested := restock_draft()
+			if suggested==s.basket:
+				notice.emit("Нет доступных позиций для пополнения")
+				return false
+			s.basket = suggested
+		"borrow":
+			if s.relax or s.phase!="prep" or s.business.debt>0: return false
+			s.business.debt = Business.LOAN+Business.FEE
+			s.cash += Business.LOAN
+			s.stats.borrowed = s.stats.get("borrowed",0)+Business.LOAN
+			s.stats.interest = s.stats.get("interest",0)+Business.FEE
+			_post("Кредит на развитие",Business.LOAN)
+		"repay":
+			if s.relax or s.phase=="report" or a not in ["overdue","debt"]: return false
+			if not _collect(a,s.cash,"Досрочное погашение" if a=="debt" else "Оплата счёта"): return false
+		"book":
+			if not a is String or not b is int or not _staff_order(a,b): return false
+		"train":
+			if s.relax or s.phase!="prep" or not Business.ROLES.has(a) or s.business.trained.has(a): return false
+			if not _spend(Business.TRAINING,"investment"): return false
+			s.business.trained[a] = true
+			_post("Обучение · "+Business.ROLES[a][0],-Business.TRAINING)
+		"decor":
+			if not a is String or not b is int or not _renovate(a,b): return false
+		"move_grid":
+			if not a is int or not b is Vector3 or not can_move(a,b): return false
+			s.business.grid[a] = b
+			notice.emit("Стеллаж перенесён")
+		"sell_rack":
+			if not a is int or not _sell_rack(a): return false
+		"deep":
+			if s.phase!="prep" or s.business.deep or not _spend(185,"investment"): return false
+			s.business.deep = true
+			for rack in s.racks:
+				for i in Layout.CAPACITY:
+					rack.slots.append("")
+					rack.angles.append(0)
+			_post("Двойная выкладка",-185)
 		"relocate":
 			if not a is int or not b is int or not _relocate(a,b): return false
 		"straighten":
@@ -531,11 +570,12 @@ func act(op:String, a:Variant=null, b:Variant=null, actor:int=LOCAL) -> bool:
 		"stow":
 			if not a is String or not b is int or not _stow(a,b,actor): return false
 		"hire":
-			if not s.upgrades.has("till") or s.phase!="open" or staffed() or s.minutes>=CLOSE_AT: return false
+			if not s.upgrades.has("till") or s.phase!="open" or s.minutes<s.stats.staff_until or s.minutes>=CLOSE_AT: return false
 			var until := minf(CLOSE_AT,s.minutes+Equipment.HOURS*60)
 			var fee := hire_cost()
 			if not _spend(fee,"wages"): return false
 			s.stats.staff_until = until
+			s.stats.staff_start = s.minutes
 			_post("Смена кассира",-fee)
 		"order":
 			if not a is String or not _deliver({a:1}):
@@ -575,7 +615,7 @@ func act(op:String, a:Variant=null, b:Variant=null, actor:int=LOCAL) -> bool:
 			s.prices[a] = b
 			if b==1: s.stats.get("deals",{}).erase(a)
 		"unlock":
-			if not a is int or a<0 or a>=Catalog.UNLOCK.size() or a in s.groups:
+			if not a is int or a<0 or a>=Catalog.UNLOCK.size() or a==5 or a in s.groups or (a>=6 and s.phase!="prep"):
 				return false
 			if not _spend(Catalog.UNLOCK[a],"investment"):
 				return false
@@ -586,7 +626,10 @@ func act(op:String, a:Variant=null, b:Variant=null, actor:int=LOCAL) -> bool:
 				notice.emit("Установите стеллаж до открытия")
 				return false
 			var site := next_site()
-			if site<0 or not _space_clear(site) or not _spend(RACK_PRICE,"investment"):
+			if site<0:
+				notice.emit("Нет свободного места. Передвиньте стеллажи.")
+				return false
+			if not _space_clear(site) or not _spend(RACK_PRICE,"investment"):
 				return false
 			_add_rack(site)
 			_post("Стеллаж № %d" % s.racks.size(),-RACK_PRICE)
@@ -594,6 +637,7 @@ func act(op:String, a:Variant=null, b:Variant=null, actor:int=LOCAL) -> bool:
 			if not held.is_empty() or not s.floor.has(a):
 				return false
 			var obj:Dictionary = s.floor[a]
+			if obj.has("carrier"): return false
 			if obj.has("cart") and storage_at("cart",obj.cart+1)!=-1: return false
 			if op=="unpack" and obj.box:
 				s.hands[actor] = _take_unit(obj)
@@ -625,7 +669,7 @@ func act(op:String, a:Variant=null, b:Variant=null, actor:int=LOCAL) -> bool:
 				return false
 			held.angle = (held.angle+1)%4
 		"slot":
-			if not a is int or a<0 or a>=s.racks.size() or not b is int or b<0 or b>=Layout.CAPACITY:
+			if not a is int or a<0 or a>=s.racks.size() or not b is int or b<0 or b>=capacity():
 				return false
 			var rack:Dictionary = s.racks[a]
 			var sku:String = rack.slots[b]
@@ -638,17 +682,17 @@ func act(op:String, a:Variant=null, b:Variant=null, actor:int=LOCAL) -> bool:
 				s.hands[actor].dates = [rack.get("dates",{}).get(b,0)]
 				_remove(a,b)
 			else:
-				if sku!="" or not accepts(a,held.items[0]):
+				if not fits(a,b,held.items[0]):
 					return false
 				var unit := _take_unit(held)
 				var placed:String = unit.items[0]
 				_put(a,b,placed,held.angle,unit.get("costs",[-1])[0],unit.get("dates",[0])[0])
-				if s.stats.has("tutorial") and placed==TUTORIAL_SKU and rack.labels[b/Layout.LANES]==placed:
+				if s.stats.has("tutorial") and placed==TUTORIAL_SKU and rack.labels[Layout.row_of(b)]==placed:
 					s.stats.tutorial.stocked = true
 				if held.items.is_empty():
 					s.hands.erase(actor)
 					if held.box:
-						_empty_carton(Layout.slot_point(site_of(a),b)+Vector3(0,0,1.05))
+						_empty_carton(slot_pos(a,b)+Vector3(0,0,1.05))
 		"open":
 			if s.phase!="prep" or s.relax:
 				return false
@@ -659,6 +703,7 @@ func act(op:String, a:Variant=null, b:Variant=null, actor:int=LOCAL) -> bool:
 			if s.phase!="open" and not (s.phase=="prep" and s.relax):
 				return false
 			s.phase = "closing"
+			_release_crew()
 			if s.guests.is_empty():
 				_finish()
 		"next":
@@ -748,8 +793,8 @@ func _return_basket(cart:Array):
 		var placed := false
 		for r in s.racks.size():
 			var rack:Dictionary = s.racks[r]
-			for i in Layout.CAPACITY:
-				if rack.slots[i]=="" and rack.labels[floori(i/float(Layout.LANES))]==line.sku:
+			for i in capacity():
+				if fits(r,i,line.sku) and rack.labels[Layout.row_of(i)]==line.sku:
 					_put(r,i,line.sku,0,line.get("cost",-1),line.get("date",0))
 					placed = true
 					break
@@ -804,23 +849,24 @@ func metrics() -> Dictionary:
 	var wrong := 0
 	var loose := 0
 	for rack in s.racks:
-		for i in Layout.CAPACITY:
+		for i in capacity():
 			var sku:String = rack.slots[i]
 			if sku!="":
 				count += 1
-				if sku!=rack.labels[floori(i/float(Layout.LANES))]:
+				if sku!=rack.labels[Layout.row_of(i)]:
 					wrong += 1
 	for obj in s.floor.values():
 		if not obj.box:
 			loose += 1
 	return {"count":count,"wrong":wrong,"loose":loose,
-		"fill":roundi(100.0*count/(s.racks.size()*Layout.CAPACITY)),
+		"fill":roundi(100.0*count/(s.racks.size()*capacity())),
 		"order":maxi(0,100-4*wrong-3*loose-2*s.get("mud",{}).size())}
 
 func _finish():
 	s.phase = "report"
 	if not s.relax:
 		Fresh.close_day(self)
+		_bill()
 		var before := reputation()
 		s.reputation = clampi(before+District.rating_change(s.stats,demand_summary(),s.get("mud",{}).size()),0,100)
 		s.stats.rating = s.reputation
@@ -861,7 +907,8 @@ func tick(dt:float):
 	if s.phase=="open":
 		var active := staffed()
 		s.minutes = minf(CLOSE_AT,s.minutes+dt*4.0)
-		if active and not staffed(): changed.emit()
+		if s.stats.has("shifts"): _release_crew()
+		if active!=staffed(): changed.emit()
 		if s.minutes>=CLOSE_AT:
 			act("close")
 		else:
@@ -946,8 +993,8 @@ func _choose(g:Dictionary):
 		for r in s.racks.size():
 			if request.get("promo",false) and site_of(r)!=Layout.PROMO: continue
 			var slots:Array = s.racks[r].slots
-			for slot in Layout.CAPACITY:
-				if slots[slot]==sku and (not request.get("advertised",false) or s.racks[r].labels[slot/Layout.LANES]==sku):
+			for slot in capacity():
+				if slots[slot]==sku and (not request.get("advertised",false) or s.racks[r].labels[Layout.row_of(slot)]==sku):
 					candidates.append(Vector2i(r,slot))
 		if candidates.is_empty():
 			_retire_request(g,sku,"stock")
@@ -963,7 +1010,7 @@ func _choose(g:Dictionary):
 		g.rack = choice.x
 		g.slot = choice.y
 		g.mode = "shop"
-		var point := Layout.slot_point(site_of(g.rack),g.slot)
+		var point := Layout.slot_point(site_of(g.rack),g.slot)+offset(site_of(g.rack))
 		g.target = Vector3(point.x,0,point.z+1.12)
 		return
 	if g.cart.is_empty():
@@ -1005,7 +1052,7 @@ func arrived(id:int):
 						g.cart.append({"sku":sku,"price":retail(sku),"cost":cost,"date":date})
 			elif int(g.want_index)<g.wants.size():
 				var request:Dictionary = g.wants[g.want_index]
-				if sku==request.sku and (not request.get("advertised",false) or s.racks[g.rack].labels[g.slot/Layout.LANES]==sku):
+				if sku==request.sku and (not request.get("advertised",false) or s.racks[g.rack].labels[Layout.row_of(g.slot)]==sku):
 					if retail(sku)>int(request.limit) or cart_total(g)+retail(sku)>g.get("budget",1000000):
 						_retire_request(g,sku,"price")
 					else:
@@ -1021,7 +1068,7 @@ func arrived(id:int):
 			_choose(g)
 		"staff":
 			g.mode = "paying"
-			g.service = 1.8
+			g.service = 1.1 if s.business.trained.has("cashier") else 1.8
 		"queue":
 			if not g.has("queue_wait"): g.queue_wait = 0.0
 			if s.queue.front()==id:
@@ -1035,9 +1082,9 @@ func arrived(id:int):
 func _misplace(g:Dictionary,sku:String,cost:int,date:int) -> bool:
 	var rack:Dictionary = s.racks[g.rack]
 	if rng.randf()<0.55:
-		for i in Layout.CAPACITY:
-			var label:String = rack.labels[floori(i/float(Layout.LANES))]
-			if accepts(g.rack,sku) and label!="" and label!=sku and rack.slots[i]=="":
+		for i in capacity():
+			var label:String = rack.labels[Layout.row_of(i)]
+			if accepts(g.rack,sku) and label!="" and label!=sku and fits(g.rack,i,sku):
 				_put(g.rack,i,sku,0,cost,date)
 				return true
 	var point = drop_spot(g.pos+Vector3(0.44,0,0.2),false)
@@ -1090,7 +1137,7 @@ func _valid_equipment(data:Dictionary) -> bool:
 	return true
 
 static func continue_path() -> String:
-	for path in [FILE,CARE_FILE,PREVIOUS_FILE,LEGACY_FILE]:
+	for path in [FILE,DISTRICT_FILE,CARE_FILE,PREVIOUS_FILE,LEGACY_FILE]:
 		if FileAccess.file_exists(path): return path
 	return FILE
 
@@ -1119,8 +1166,8 @@ func restore(path:String=FILE) -> bool:
 		for sku in ["tea","pink","latte"]: data.prices[sku] = goods[sku].price
 	if data.get("version")==3: data.version = 4
 	# A live store may already have cleaning data, while an older save has none.
-	var required := s.keys().filter(func(key): return key not in ["cardboard","cardboard_next","dirty_till","mud","neighbors","reputation"])
-	if data.get("version") not in [4,5] or not data.has_all(required):
+	var required := s.keys().filter(func(key): return key not in ["cardboard","cardboard_next","dirty_till","mud","neighbors","reputation","business"])
+	if data.get("version") not in [4,5,6] or not data.has_all(required):
 		return false
 	if data.cash<0 or data.racks.size()<10 or data.racks.size()>Layout.RACKS.size():
 		return false
@@ -1130,6 +1177,17 @@ func restore(path:String=FILE) -> bool:
 	if data.version==4:
 		Fresh.stamp_legacy(data)
 		data.version = 5
+	if data.version==5:
+		data.business = Business.initial()
+		for sku in goods:
+			if not data.prices.has(sku): data.prices[sku] = goods[sku].price
+		data.version = 6
+	if not Business.valid(data): return false
+	for rack in data.racks:
+		var expected := Layout.CAPACITY*(2 if data.business.deep else 1)
+		if rack.slots.size()!=expected or rack.angles.size()!=expected: return false
+	for site in data.business.grid:
+		if site not in Layout.MOVABLE or not data.business.grid[site] is Vector3: return false
 	var previous := s
 	s = data
 	if not quote(s.basket):
@@ -1152,7 +1210,7 @@ func _footprints():
 
 func next_site() -> int:
 	for i in Layout.MOVABLE:
-		if rack_index(i)<0: return i
+		if rack_index(i)<0 and grid_clear(i,site_at(i)): return i
 	return -1
 
 func free_sites() -> Array:
@@ -1168,11 +1226,13 @@ func _relocate(a:int,b:int) -> bool:
 	else:
 		s.racks[dest].site = a
 	s.racks[source].site = b
+	if dest<0: s.business.grid.erase(a)
 	notice.emit("Стеллажи поменялись местами" if dest>=0 else "Стеллаж перенесён")
 	return true
 
 func _space_clear(site:int) -> bool:
-	var at:Vector3 = Layout.RACKS[site]
+	var at := site_at(site)
+	if not grid_clear(site,at): return false
 	for obj in s.floor.values():
 		if Layout.blocked(at,obj.pos,1.43,0.48,0.5):
 			notice.emit("Уберите товар с места установки")
@@ -1187,24 +1247,264 @@ func _space_clear(site:int) -> bool:
 	return true
 
 func _straighten(r:int,slot:int) -> bool:
-	if r<0 or r>=s.racks.size() or slot<0 or slot>=Layout.CAPACITY: return false
+	if r<0 or r>=s.racks.size() or slot<0 or slot>=capacity(): return false
 	var rack:Dictionary = s.racks[r]
-	var row:int = slot/Layout.LANES
-	var start:int = row*Layout.LANES
-	var units := []
+	var row := Layout.row_of(slot)
+	var positions := row_slots(row)
+	# Fill front slots first, keeping a matching front for every rear unit.
+	var front := []
+	var rear := {}
 	var label:String = rack.labels[row]
-	for i in range(start,start+Layout.LANES):
-		if rack.slots[i]=="": continue
-		units.append([rack.slots[i],rack.get("costs",{}).get(i,-1),rack.get("dates",{}).get(i,0)])
-		_remove(r,i)
-	if not units: return false
+	for col in Layout.LANES:
+		var first := front.size()
+		for i in range(col,positions.size(),Layout.LANES):
+			var source:int = positions[i]
+			if rack.slots[source]=="": continue
+			var unit := [rack.slots[source],rack.get("costs",{}).get(source,-1),rack.get("dates",{}).get(source,0)]
+			if front.size()==first: front.append(unit)
+			else: rear[first] = unit
+	if not front: return false
+	while rear and front.size()<Layout.LANES:
+		var key:int = rear.keys().back()
+		front.append(rear[key])
+		rear.erase(key)
+	for i in positions: _remove(r,i)
 	rack.labels[row] = label
 	if not rack.has("faced"): rack.faced = {}
 	rack.faced[row] = true
-	for i in units.size():
-		_put(r,start+i,units[i][0],0,units[i][1],units[i][2])
+	for col in front.size():
+		var unit:Array = front[col]
+		_put(r,positions[col],unit[0],0,unit[1],unit[2])
+		if rear.has(col):
+			unit = rear[col]
+			_put(r,positions[col]+Layout.CAPACITY,unit[0],0,unit[1],unit[2])
 	notice.emit("Ряд выровнен")
 	return true
 
 func slot_pos(r:int,slot:int) -> Vector3:
-	return Layout.display_point(s.racks[r],site_of(r),slot)
+	return Layout.display_point(s.racks[r],site_of(r),slot)+offset(site_of(r))
+
+# Accrue operating expenses once. Cash leaves the account on the weekly due date.
+func _bill():
+	var b:Dictionary = s.business
+	s.stats.rent = Business.rent(s)
+	s.stats.energy = Business.power(s)
+	b.rent += s.stats.rent
+	b.energy += s.stats.energy
+	if s.day%7==0:
+		b.overdue += b.rent+b.energy
+		b.rent = 0
+		b.energy = 0
+		_collect("overdue",b.overdue,"Аренда и свет")
+		_collect("debt",Business.PAYMENT,"Платёж по кредиту")
+	s.stats.outstanding = b.overdue
+	s.stats.debt = b.debt
+
+func _collect(key:String,limit:int,title:String) -> bool:
+	var amount := mini(s.cash,mini(limit,s.business[key]))
+	if amount<=0: return false
+	s.business[key] -= amount
+	s.cash -= amount
+	s.stats.payments = s.stats.get("payments",0)+amount
+	_post(title,-amount)
+	return true
+
+func _staff_order(key:String,start:int) -> bool:
+	if not Business.ROLES.has(key) or s.relax or s.phase!="prep" or start not in Business.SHIFTS: return false
+	if Business.schedule(s,key): return false
+	if key=="cashier" and not s.upgrades.has("till"): return false
+	if key=="loader" and not (s.upgrades.has("bays") or s.upgrades.has("reserve")): return false
+	var role:Array = Business.ROLES[key]
+	if not _spend(role[1],"wages"): return false
+	if not s.stats.has("shifts"): s.stats.shifts = {}
+	s.stats.shifts[key] = {"start":start,"until":start+240,"work":0,
+		"pause":0.0,"job":{},"pos":{"stock":Vector3(6,0,-8.6),"loader":Vector3(7,0,-9),"clean":Vector3(4.5,0,6),"cashier":Layout.SECOND}[key]}
+	if key=="cashier":
+		s.stats.staff_until = start+240
+		s.stats.staff_start = start
+	_post(role[0]+" · 4 ч",-role[1])
+	return true
+
+func _renovate(key:String,index:int) -> bool:
+	if s.phase!="prep" or not Business.DECOR.has(key) or index<0 or index>2: return false
+	var current:int = s.business.decor.get(key,0)
+	if current==index: return false
+	var amount:int = Business.DECOR[key][1] if index else 0
+	if key=="lights" and current>0: amount = 0
+	if not _spend(amount,"investment"): return false
+	s.business.decor[key] = index
+	if amount: _post(Business.DECOR[key][0]+" · "+Business.DECOR[key][2][index],-amount)
+	return true
+
+func restock_draft() -> Dictionary:
+	var counts := inventory_counts()
+	var candidates := []
+	var yesterday:Dictionary = s.history.back() if s.history else {}
+	var sales:Dictionary = yesterday.get("sales",{})
+	var misses:Dictionary = yesterday.get("demand",{}).get("stock",{})
+	for sku in goods:
+		if not available(sku): continue
+		var stock:int = counts[sku].reserve+counts[sku].shelf
+		var target := clampi(sales.get(sku,{}).get("qty",0)+misses.get(sku,0),3,12)
+		var shortfall:int = target-stock-6*s.basket.get(sku,0)
+		if shortfall>0: candidates.append([sku,shortfall])
+	candidates.sort_custom(func(a,b): return a[1]>b[1])
+	var draft:Dictionary = s.basket.duplicate()
+	var slots := free_docks().size()
+	for pair in candidates:
+		var sku:String = pair[0]
+		for i in ceili(pair[1]/6.0):
+			var next := draft.duplicate()
+			next[sku] = next.get(sku,0)+1
+			var q := quote(next)
+			if not q or q.boxes>slots or q.total>s.cash: break
+			draft = next
+	return draft
+
+func capacity() -> int:
+	return Layout.CAPACITY*(2 if s.business.deep else 1)
+
+func row_slots(row:int) -> Array:
+	var start := row*Layout.LANES
+	var slots := range(start,start+Layout.LANES)
+	if s.business.deep:
+		for i in Layout.LANES: slots.append(start+i+Layout.CAPACITY)
+	return slots
+
+func fits(r:int,slot:int,sku:String) -> bool:
+	var rack:Dictionary = s.racks[r]
+	if rack.slots[slot]!="" or not accepts(r,sku): return false
+	if slot>=Layout.CAPACITY: return rack.slots[slot-Layout.CAPACITY]==sku
+	return not s.business.deep or rack.slots[slot+Layout.CAPACITY] in ["",sku]
+
+func offset(site:int) -> Vector3:
+	return site_at(site)-Layout.RACKS[site]
+
+func site_at(site:int) -> Vector3:
+	return s.business.grid.get(site,Layout.RACKS[site])
+
+func grid_clear(site:int,at:Vector3) -> bool:
+	# Leave the east corridor, both optional displays and the annex doorway clear.
+	for other in 14:
+		if other==site or (other in Layout.MOVABLE and rack_index(other)<0): continue
+		if Layout.blocked(at,site_at(other),2.87,2.25,0): return false
+	return true
+
+func can_move(site:int,at:Vector3) -> bool:
+	if s.phase!="prep" or site not in Layout.MOVABLE or rack_index(site)<0: return false
+	if at.y!=0 or at.x< -7.5 or at.x>2.5 or at.z< -6.75 or at.z>4.5: return false
+	if at!=at.snapped(Vector3.ONE*0.25) or not grid_clear(site,at): return false
+	if s.upgrades.has("cart") and Layout.blocked(at,s.cart_pos,1.43,0.48,0.6): return false
+	for obj in s.floor.values():
+		if Layout.blocked(at,obj.pos,1.43,0.48,0.52): return false
+	for point in s.get("cardboard",{}).values()+s.get("mud",{}).values():
+		if Layout.blocked(at,point,1.43,0.48,0.45): return false
+	return true
+
+func _sell_rack(r:int) -> bool:
+	if s.phase!="prep" or regular_count()<=10 or r<0 or r>=s.racks.size(): return false
+	var site := site_of(r)
+	if site not in Layout.MOVABLE or s.racks[r].slots.count("")!=capacity(): return false
+	# Materialize implicit addresses before removing a middle element.
+	for i in s.racks.size(): s.racks[i].site = site_of(i)
+	s.racks.remove_at(r)
+	s.business.grid.erase(site)
+	if not s.relax:
+		var price := RACK_PRICE*3/5
+		s.cash += price
+		s.stats.resale = s.stats.get("resale",0)+price
+		_post("Продажа стеллажа",price)
+	return true
+
+func _bay_destination(id:int) -> Vector3:
+	var p := Layout.bay_point(id)
+	return Vector3(p.x,0,p.z)+(Vector3.LEFT if id<9 else Vector3.BACK)*1.12
+
+func _empty_bay() -> int:
+	for i in 27:
+		if Equipment.bay_allowed(s.upgrades,i) and storage_at("bay",i)<0: return i
+	return -1
+
+func find_job(key:String) -> Dictionary:
+	if key=="clean":
+		for task in care_tasks():
+			if task.type in ["cardboard","mud"]:
+				return {"type":task.type,"id":task.id,"target":Vector3(task.point.x,0,task.point.z)}
+		return {}
+	var bay := _empty_bay() if key=="loader" else -1
+	if key=="loader" and bay<0: return {}
+	for id in s.floor:
+		var obj:Dictionary = s.floor[id]
+		if not obj.box or obj.has("cart") or obj.has("carrier"): continue
+		var pickup:Vector3 = obj.pos
+		if obj.has("bay"): pickup = _bay_destination(obj.bay)
+		if key=="loader":
+			if obj.has("bay") or obj.pos.z> -8.5 or obj.pos.x< -3: continue
+			return {"id":id,"bay":bay,"target":pickup,"dest":_bay_destination(bay)}
+		var sku:String = obj.items[0]
+		var target := facing(sku,pickup)
+		if not target or s.racks[target.id].labels[Layout.row_of(target.slot)]!=sku: continue
+		var p := site_at(site_of(target.id))
+		return {"id":id,"sku":sku,"rack":target.id,"target":pickup,"dest":p+Vector3.BACK*1.22}
+	return {}
+
+# While walking, the carton keeps its reserved origin in floor. The carrier
+# owns it exclusively. Interrupting a shift releases that reservation in place.
+func complete_leg(key:String,reached:bool):
+	var shift := Business.schedule(s,key)
+	if not Business.active(s,key) or not shift.job: return
+	var job:Dictionary = shift.job
+	shift.job = {}
+	if key=="clean":
+		var debris:Dictionary = s.get(job.type,{})
+		if reached and debris.erase(job.id):
+			shift.work += 1
+			changed.emit()
+		return
+	var box:Dictionary = s.floor.get(job.id,{})
+	if not box or not box.box or box.get("carrier",key)!=key: return
+	if not reached:
+		if box.erase("carrier"): changed.emit()
+		return
+	if not job.get("carrying",false):
+		if key=="stock" and box.items[0]!=job.sku: return
+		box.carrier = key
+		job.carrying = true
+		job.target = job.dest
+		shift.job = job
+		changed.emit()
+		return
+	if not box.erase("carrier"): return
+	if key=="loader":
+		if storage_at("bay",job.bay)==-1:
+			box.bay = job.bay
+			box.angle = 3 if job.bay<9 else 0
+			box.pos = Layout.bay_point(job.bay)
+			shift.work += 1
+	else:
+		var r:int = job.rack
+		var rack:Dictionary = s.racks[r]
+		for row in Layout.LEVELS:
+			if rack.labels[row]!=job.sku: continue
+			for i in row_slots(row):
+				if not box.items or box.items[0]!=job.sku: break
+				if not fits(r,i,job.sku): continue
+				var unit := _take_unit(box)
+				_put(r,i,job.sku,0,unit.get("costs",[-1])[0],unit.dates[0])
+				shift.work += 1
+		if box.items.is_empty():
+			s.floor.erase(job.id)
+			_empty_carton(job.dest)
+	changed.emit()
+
+func _release_crew():
+	var released := false
+	for key in s.stats.get("shifts",{}):
+		if Business.active(s,key): continue
+		var shift := Business.schedule(s,key)
+		if shift.job:
+			if shift.job.get("carrying",false):
+				s.floor.get(shift.job.id,{}).erase("carrier")
+				released = true
+			shift.job = {}
+	if released: changed.emit()
