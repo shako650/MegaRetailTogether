@@ -91,6 +91,7 @@ func _initialize():
 			if not m.act("scan"):
 				m.act("pay")
 		expected -= m.s.stats.sold
+		for qty in m.s.stats.discarded.values(): expected -= qty
 		check(m.s.phase=="report" and stock(m)==expected,"day stock "+str(day))
 		m.act("next")
 	check(m.metrics().wrong+m.metrics().loose>0,"disorder")

@@ -8,7 +8,7 @@ const SKU_WEIGHTS := [5,4,4,3,2,2]
 const PRICE_TOLERANCE := [97,105,114,128,147,165]
 
 static func profile_index(day:int) -> int:
-	return posmod(day-1, PROFILE_NAMES.size())
+	return [0,1,2,0,2,1,0][posmod(day-1,7)]
 
 static func forecast(day:int) -> String:
 	return PROFILE_NAMES[profile_index(day)]

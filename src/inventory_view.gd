@@ -56,7 +56,7 @@ func setup(camera:Camera3D,goods:Dictionary):
 		obj.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		obj.hide()
 		add_child(obj)
-	for i in 3:
+	for i in 4:
 		var obj := MeshInstance3D.new()
 		add_child(obj)
 		counter_items.append(obj)
@@ -106,10 +106,11 @@ func _sync_care(model,world):
 
 func sync(model,world):
 	_sync_care(model,world)
+	_sync_mud(model,world)
 	world.fixtures.sync(model)
 	for i in model.s.racks.size():
 		while world.built<=model.site_of(i): world.rack(world.built)
-	for site in range(10,world.built):
+	for site in range(world.built):
 		var enabled:bool = model.rack_index(site)>=0
 		for node in world.rack_nodes[site].nodes: node.visible = enabled
 		world.rack_nodes[site].body.collision_layer = 1 if enabled else 0
@@ -124,15 +125,17 @@ func sync(model,world):
 		var rack:Dictionary = model.s.racks[i]
 		for row in 4:
 			var code:String = rack.labels[row]
-			world.price_tags[model.site_of(i)*4+row].text = "%d ₽" % model.s.prices[code] if code!="" else "—"
+			var tag:Label3D = world.price_tags[model.site_of(i)*4+row]
+			tag.text = "%d ₽" % model.retail(code) if code!="" else "—"
+			tag.modulate = Color("ac2732" if model.s.stats.get("deals",{}).has(code) else "121b1f")
 		for j in L.CAPACITY:
 			var sku:String = rack.slots[j]
 			if sku!="":
-				footprints.append(L.slot_point(model.site_of(i),j)+Vector3.UP*0.0025)
+				footprints.append(model.slot_pos(i,j)+Vector3.UP*0.0025)
 				if rack.labels[floori(j/6.0)]!=sku:
 					misplaced.append(L.slot_point(model.site_of(i),j)+Vector3(0,0.02,0.392))
 				slot_indices[Vector2i(i,j)] = groups[sku].size()
-				groups[sku].append(Transform3D(Basis(Vector3.UP,rack.angles[j]*PI/2),L.slot_point(model.site_of(i),j)))
+				groups[sku].append(Transform3D(Basis(Vector3.UP,rack.angles[j]*PI/2),model.slot_pos(i,j)))
 	contacts.multimesh.instance_count = footprints.size()
 	for j in footprints.size():
 		contacts.multimesh.set_instance_transform(j,Transform3D(Basis.IDENTITY,footprints[j]))
@@ -173,12 +176,12 @@ func sync(model,world):
 	world.register_cash.text = "Баланс   "+preload("res://src/hud_copy.gd").rubles(model.s.cash)
 	world.set_minutes(int(model.s.minutes))
 	world.sign.text = "ОТКРЫТО" if model.s.phase=="open" else "ЗАКРЫТО"
-	for i in 3:
+	for i in counter_items.size():
 		var obj:MeshInstance3D = counter_items[i]
 		obj.visible = not front.is_empty() and i<front.cart.size()
 		if obj.visible:
 			obj.mesh = products.meshes[front.cart[i].sku]
-			var z:float = (0.53+i*0.41) if i<front.scanned else (-0.53-(i-front.scanned)*0.41)
+			var z:float = (0.37+i*0.35) if i<front.scanned else (-0.37-(i-front.scanned)*0.35)
 			obj.position = L.COUNTER+Vector3(-0.15,1.055,z)
 
 func settle(rack:Dictionary,r:int,slot:int):
@@ -186,7 +189,7 @@ func settle(rack:Dictionary,r:int,slot:int):
 	var sku:String = rack.slots[slot]
 	var index:int = slot_indices[id]
 	var basis := Basis(Vector3.UP,rack.angles[slot]*PI/2)
-	moving[id] = {"mesh":batches[sku],"index":index,"basis":basis,"target":L.slot_point(rack.get("site",r),slot),"time":0.0}
+	moving[id] = {"mesh":batches[sku],"index":index,"basis":basis,"target":L.display_point(rack,rack.get("site",r),slot),"time":0.0}
 
 func slide(index:int,start:Vector3):
 	scan_time[index] = {"start":start,"end":counter_items[index].position,"time":0.0}
@@ -197,6 +200,7 @@ func animate(dt:float,stride:float):
 		entry.time = minf(1,entry.time+dt*6.25)
 		var t:float = entry.time
 		var point:Vector3 = entry.target+Vector3(0,0.043*sin(PI*t),0.38*(1.0-t)*(1.0-t))
+		if entry.get("slide",false): point = entry.target-Vector3.BACK*0.145*(1.0-t)*(1.0-t)
 		entry.mesh.set_instance_transform(entry.index,Transform3D(entry.basis,point))
 		if t>=1: moving.erase(id)
 	for index in scan_time.keys():
@@ -219,3 +223,59 @@ func preview(at:Vector3,h:Dictionary):
 	ghost.mesh = products.meshes[h.items[0]]
 	ghost.position = at
 	ghost.rotation.y = h.angle*PI/2
+
+var footprints_by_id := {}
+var mop:MeshInstance3D
+var wiping:Tween
+
+func _sync_mud(model,world):
+	var mud:Dictionary = model.s.get("mud",{})
+	for id in footprints_by_id.keys():
+		if mud.has(id): continue
+		footprints_by_id[id].collision_layer = 0
+		footprints_by_id[id].queue_free()
+		footprints_by_id.erase(id)
+	for id in mud:
+		if footprints_by_id.has(id): continue
+		var base:StaticBody3D = world.body(mud[id]+Vector3.UP*0.026,Vector3(0.52,0.048,0.67),"mud",id)
+		base.rotation.y = sin(id*2.7)*0.46
+		base.collision_layer = 2
+		var kit := Kit.new()
+		kit.material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		for side in [-1,1]:
+			var center := Vector3(side*0.104,-0.016,side*0.145)
+			for j in 9:
+				if j in [5,6]: continue
+				var w := sin((j+1)*PI/10)*0.052+0.062
+				kit.ball(center+Vector3(0,0,(j-4)*0.032),Vector3(w,0.003,0.024),"70584399")
+			for j in 11:
+				kit.ball(center+Vector3(sin(j*2.7)*0.085,0,cos(j*3.4)*0.143),Vector3(0.016,0.003,0.013),"735c4866")
+		kit.finish(base).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		footprints_by_id[id] = base
+
+func scrub(point:Vector3):
+	if not mop:
+		var kit := Kit.new()
+		kit.box(Vector3(0,0.022,0),Vector3(0.49,0.034,0.17),"98b8b2")
+		kit.box(Vector3(0,0.05,0),Vector3(0.44,0.036,0.125),"2c6766")
+		kit.cyl(Vector3(0,0.08,0),0.068,0.09,"234846",Vector3(0,0,PI/2))
+		kit.cyl(Vector3(0,0.58,0.56),0.028,1.52,"c7cdcc",Vector3(0.84,0,0))
+		kit.cyl(Vector3(0,1.02,1.05),0.037,0.24,"234846",Vector3(0.84,0,0))
+		mop = kit.finish(self)
+	if wiping: wiping.kill()
+	mop.show()
+	var delta:Vector3 = get_viewport().get_camera_3d().global_position-point
+	mop.rotation.y = atan2(delta.x,delta.z)-0.25
+	var sweep := mop.basis.z*0.29
+	mop.position = point+sweep
+	wiping = create_tween().set_trans(Tween.TRANS_SINE)
+	wiping.tween_property(mop,"position",point-sweep,0.23)
+	wiping.tween_property(mop,"position",point+sweep,0.24)
+	wiping.tween_callback(mop.hide)
+
+func slide_row(model,r:int,slot:int):
+	var start:int = slot/L.LANES*L.LANES
+	for i in range(start,start+L.LANES):
+		if not slot_indices.has(Vector2i(r,i)): continue
+		settle(model.s.racks[r],r,i)
+		moving[Vector2i(r,i)].slide = true

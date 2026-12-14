@@ -29,3 +29,5 @@ run_check -s tests/tutorial.gd
 run_check -s tests/stock.gd
 run_check -s tests/care.gd
 run_check -s tests/strategy.gd
+run_check -s tests/district.gd
+run_check -s tests/neighborhood.gd

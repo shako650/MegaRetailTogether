@@ -8,6 +8,7 @@ const UI = preload("res://src/interface.gd")
 const Sounds = preload("res://src/sounds.gd")
 
 var store
+var weather := preload("res://src/weather.gd").new()
 var world := Scenery.new()
 var inventory := Inventory.new()
 var crowd := Crowd.new()
@@ -31,9 +32,11 @@ func _ready():
 			prefs[key] = clampi(int(config.get_value("game",key,prefs[key])),0,2 if key in ["quality","hud","wall"] else 100)
 	add_child(world)
 	world.build()
+	add_child(weather)
 	add_child(inventory)
 	add_child(crowd)
 	add_child(sounds)
+	crowd.footstep.connect(sounds.customer_step)
 	ui.preferences = prefs
 	add_child(ui)
 	ui.command.connect(_command)
@@ -81,8 +84,9 @@ func _use_store(model):
 
 func _sync():
 	if ui.locator.item: _refresh_locator()
-	crowd.rebuild(store.s.upgrades)
+	crowd.rebuild(store.s.upgrades,store.free_sites())
 	inventory.sync(store,world)
+	weather.update_day(world,store.s,0.0)
 	ui.update_hud()
 
 func _refresh_locator():
@@ -132,6 +136,7 @@ func change(next:String):
 		menu_cam.make_current()
 		ui.toast.hide()
 	if not playing:
+		sounds.room(player.position,stride,false,false,false,false)
 		inventory.frame.hide()
 		inventory.ghost.hide()
 	inventory.in_hand.visible = playing and not store.hand().is_empty()
@@ -197,12 +202,13 @@ func _command(op:String,a:Variant=null,b:Variant=null):
 			if op=="install" and Store.Equipment.occupied(a,player.position):
 				ui.show_notice("Отойдите от места установки")
 				return
-			if op=="rack" and store.regular_count()<12:
-				var p:Vector3 = L.RACKS[store.regular_count()]
+			if op=="relocate" or (op=="rack" and store.next_site()>=0):
+				var p:Vector3 = L.RACKS[b if op=="relocate" else store.next_site()]
 				if absf(player.position.x-p.x)<1.86 and absf(player.position.z-p.z)<0.89:
 					ui.show_notice("Отойдите от места установки стеллажа")
 					return
 			if store.act(op,a,b):
+				if op=="relocate": ui.locator.clear()
 				if store.s.phase=="report":
 					change("report")
 				elif op=="next" and a==true:
@@ -236,7 +242,13 @@ func _input(event:InputEvent):
 					ui.locator.clear()
 					ui.update_hud()
 				KEY_E: interact(true)
-				KEY_R: store.act("turn")
+				KEY_R:
+					_aim()
+					if store.hand(): store.act("turn")
+					elif target.get("type")=="rack":
+						var r:int = target.id
+						if store.act("straighten",r,target.slot):
+							inventory.slide_row(store,r,target.slot)
 				KEY_SPACE:
 					if player.is_on_floor(): player.velocity.y = 5.65
 	elif ui.screen=="play":
@@ -284,6 +296,7 @@ func _physics_process(dt:float):
 	world.set_minutes(int(store.s.minutes))
 	crowd.advance(store,dt)
 	inventory.animate(dt,stride)
+	weather.update_day(world,store.s,dt)
 	_doors(dt)
 	_aim()
 
@@ -308,6 +321,7 @@ func _doors(dt:float):
 	var near := player.position.distance_to(L.ENTRANCE)<4.0
 	for g in store.s.guests.values():
 		if g.pos.z>6.7 and absf(g.pos.x-2)<2: near = true
+	sounds.room(player.position,stride,near,weather.rainy,true,store.s.upgrades.has("cooler"))
 	for i in 2:
 		var door:Node3D = world.doors[i]
 		var offset := 2.19 if near else 0.77
@@ -344,9 +358,9 @@ func _aim():
 		if kind=="floor" and store.s.floor.has(id) and store.s.floor[id].has("cart"):
 			kind = "cart"
 		match kind:
-			"cardboard":
+			"cardboard","mud":
 				if not h:
-					target = {"type":"cardboard","id":id}
+					target = {"type":kind,"id":id}
 					inventory.highlight(obj.position,obj.get_child(0).shape.size*1.04,obj.rotation.y)
 			"second":
 				target = {"type":"second"}
@@ -397,7 +411,7 @@ func _rack_focus(id:int,hit:Vector3,h:Dictionary):
 	if best<0:
 		if h: target = {"reason":"full"}
 		return
-	var at := L.slot_point(site,best)
+	var at:Vector3 = store.slot_pos(id,best)
 	var code:String = h.items[0] if h else rack.slots[best]
 	var label:String = rack.labels[floori(best/6.0)]
 	var wrong := label!="" and label!=code
@@ -434,6 +448,11 @@ func interact(use:bool):
 			if store.act("slot",r,slot) and h:
 				inventory.settle(store.s.racks[r],r,slot)
 		"sign": change("tablet")
+		"mud":
+			var point:Vector3 = store.s.mud[target.id]
+			if store.act("mop",target.id):
+				inventory.scrub(point)
+				_aim()
 		"cardboard": store.act("tidy_cardboard",target.id)
 		"till":
 			if store.can_wipe(): store.act("wipe")

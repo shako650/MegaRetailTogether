@@ -307,7 +307,7 @@ func _summary(p:Control,y:int,w:int):
 		var line := panel(p,Rect2(34,y+51*i,w-68,46),(MILK if i%2==0 else PAPER) if i!=6 else "cfe4dc",3)
 		label(line,rows[i][0],Rect2(19,0,w-104,46),18,INK,i>=5)
 		label(line,str(rows[i][1]),Rect2(19,0,w-104,46),19,INK,true,2)
-	var note := "Прибыль учитывает себестоимость, рекламу и оплату кассира."
+	var note := "Списано на %s    ·    Репутация %d / 100    ·    Завтра %s" % [Copy.rubles(s.get("waste",0)),model.reputation(),model.District.weekday(model.s.day+1).to_lower()]
 	if model.tutorial_step()=="report":
 		note = "Валовая прибыль   ·   Выручка %s − себестоимость %s = %s" % [
 			Copy.rubles(s.revenue),Copy.rubles(s.cost),Copy.rubles(s.revenue-s.cost)]

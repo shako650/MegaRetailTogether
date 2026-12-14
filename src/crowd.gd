@@ -4,6 +4,8 @@ const Store = preload("res://src/store.gd")
 const Shopper = preload("res://src/shopper.gd")
 
 
+signal footstep(node:Node3D)
+
 var bodies := {}
 var styles := {}
 
@@ -19,9 +21,9 @@ func _ready():
 	NavigationServer3D.region_set_use_async_iterations(region.get_rid(),false)
 	rebuild({})
 
-func rebuild(up:Dictionary):
-	if layout_key==hash(up): return
-	layout_key = hash(up)
+func rebuild(up:Dictionary,free_sites:Array=[]):
+	if layout_key==hash([up,free_sites]): return
+	layout_key = hash([up,free_sites])
 	# Share exact vertices between walkable grid cells. No runtime mesh baking required.
 	var nav := NavigationMesh.new()
 	var verts := PackedVector3Array()
@@ -36,7 +38,7 @@ func rebuild(up:Dictionary):
 			var c := p-Vector3(0.25,0,0.25)
 			var entrance := c.z>=8.25 and absf(c.x-2)<1.17
 			var public_area := c.z> -7.5 or (up.has("sales") and c.x< -3.58)
-			if entrance or (public_area and c.z<8.5 and L.walkable(c,0.42,up)):
+			if entrance or (public_area and c.z<8.5 and L.walkable(c,0.42,up,free_sites)):
 				faces.append(PackedInt32Array([n-44,n-43,n,n-1]))
 	nav.vertices = verts
 	for face in faces:
@@ -45,7 +47,7 @@ func rebuild(up:Dictionary):
 
 func _spawn(g:Dictionary):
 	var torso := Shopper.new()
-	torso.setup(Store.customer_style(g.id),styles)
+	torso.setup(g.get("style",Store.customer_style(g.id)),styles)
 	torso.position = g.pos
 	add_child(torso)
 	bodies[g.id] = {"node":torso,"path":PackedVector3Array(),"target":Vector3.INF,
@@ -101,4 +103,6 @@ func advance(model,dt:float):
 		var paying:bool = g.mode=="paying" or g.mode=="ready" and g.scanned==g.cart.size()
 		if obj.wrist: obj.sync_time(model.s.minutes)
 		obj.position = g.pos
+		var previous := floori(obj.phase*10.4/PI)
 		obj.pose(dt,not reached,"pay" if paying else g.mode,obj.to_local(goal) if paying else Vector3.ZERO)
+		if not reached and previous!=floori(obj.phase*10.4/PI): footstep.emit(obj)

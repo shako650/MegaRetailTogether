@@ -34,6 +34,9 @@ static func describe(model,hit:Dictionary) -> Dictionary:
 		title = model.goods[h.items[0]].title
 		meta = package(h.items) if box else ""
 	match kind:
+		"mud":
+			title = "Следы на полу"
+			actions = [["ЛКМ / E","Вымыть шваброй"]]
 		"cardboard":
 			title = "Пустая коробка"
 			actions = [["ЛКМ / E","Убрать картон"]]
@@ -72,10 +75,15 @@ static func describe(model,hit:Dictionary) -> Dictionary:
 			var sku:String = h.items[0] if h else rack.slots[hit.slot]
 			var label:String = rack.labels[hit.slot/Layout.LANES]
 			title = model.goods[sku].title
-			meta = rubles(model.s.prices[sku]) + ("   ·   "+meta if box else "")
+			meta = rubles(model.retail(sku)) + ("   ·   "+meta if box else "")
+			if model.s.stats.get("deals",{}).has(sku): meta = "Акция   ·   "+meta
 			if label!="" and label!=sku:
 				alert = "На этой полке — "+model.goods[label].title.to_lower()
 			actions = [["ЛКМ","Выложить" if h else "Взять"]]
+			if not h:
+				actions.append(["R","Выровнять ряд"])
+				var date:int = rack.get("dates",{}).get(hit.slot,0)
+				if date: meta += "   ·   "+("Последний день" if date==model.s.day else "До конца дня %d" % date)
 		"till":
 			var guest:Dictionary = model.front()
 			if h:
