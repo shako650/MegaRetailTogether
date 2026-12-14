@@ -1,8 +1,10 @@
-MEGA RETAIL TOGETHER   /   ВЕРСИЯ 0.2   •   РЯБИНА, ПРИМЕРКА 10
+MEGA RETAIL TOGETHER   /   ВЕРСИЯ 0.2   •   РЯБИНА, ПРИМЕРКА 11
 Windows x64   •   Godot 4.7.2   •   OpenGL 3.3
 
 Извлеките всё содержимое архива в одну папку.
 Запустите MegaRetailTogether.exe. Файл MegaRetailTogether.pck должен лежать рядом.
+
+WASD — ходьба. Мышь или стрелки — обзор во время ходьбы.
 
 ПЕРВАЯ СМЕНА
 

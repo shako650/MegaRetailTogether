@@ -28,6 +28,48 @@ func press(physical_key:int):
 	e.pressed = true
 	game._input(e)
 
+func hold(code:Key,down:bool):
+	var event := InputEventKey.new()
+	event.physical_keycode = code
+	event.pressed = down
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+
+func move_mouse():
+	var event := InputEventMouseMotion.new()
+	event.relative = Vector2(30,-12)
+	event.screen_relative = Vector2(90,-36)
+	root.push_input(event)
+
+func check_camera():
+	var start:Vector3 = game.player.position
+	var yaw:float = game.player.rotation.y
+	var pitch:float = game.eye.rotation.x
+	hold(KEY_W,true)
+	move_mouse()
+	for step in 8: await physics_frame
+	check(game.player.position.distance_to(start)>0.1 and game.player.rotation.y<yaw and game.eye.rotation.x>pitch,
+		"walk and look together")
+	yaw = game.player.rotation.y
+	press(KEY_TAB)
+	move_mouse()
+	await physics_frame
+	check(game.player.rotation.y==yaw,"mouse does not turn while using tablet")
+	press(KEY_TAB)
+	move_mouse()
+	check(game.player.rotation.y<yaw,"look resumes after tablet with W held")
+	yaw = game.player.rotation.y
+	hold(KEY_LEFT,true)
+	for step in 8: await physics_frame
+	hold(KEY_LEFT,false)
+	hold(KEY_W,false)
+	check(game.player.rotation.y>yaw,"keyboard look works during movement")
+	game.player.position = start
+	game.player.velocity = Vector3.ZERO
+	game.player.rotation.y = 0.0
+	game.eye.rotation.x = -0.09
+	await physics_frame
+
 func _test():
 	game = load("res://main.tscn").instantiate()
 	game.mouse_lock = false
@@ -39,6 +81,7 @@ func _test():
 	game._command("new",false)
 	for step in 12: await physics_frame
 	check(game.player.is_on_floor(),"player grounded")
+	await check_camera()
 	press(KEY_SPACE)
 	for step in 5: await physics_frame
 	check(game.player.position.y>0.1,"jump")

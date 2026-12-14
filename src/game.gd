@@ -39,6 +39,8 @@ func _ready():
 	ui.command.connect(_command)
 	_avatar()
 	inventory.setup(eye,Store.Catalog.create())
+	get_window().focus_entered.connect(_update_mouse_capture.call_deferred)
+	get_window().focus_exited.connect(_release_mouse_capture)
 	_apply_settings()
 	_use_store(Store.new())
 	change("menu")
@@ -134,8 +136,18 @@ func change(next:String):
 		inventory.ghost.hide()
 	inventory.in_hand.visible = playing and not store.hand().is_empty()
 	target.clear()
+	_update_mouse_capture()
+
+func _update_mouse_capture():
+	if not mouse_lock or DisplayServer.get_name()=="headless": return
+	if ui.screen=="play" and get_window().has_focus():
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	else:
+		_release_mouse_capture()
+
+func _release_mouse_capture():
 	if mouse_lock and DisplayServer.get_name()!="headless":
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if playing else Input.MOUSE_MODE_VISIBLE
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func _command(op:String,a:Variant=null,b:Variant=null):
 	match op:
@@ -229,17 +241,27 @@ func _input(event:InputEvent):
 					if player.is_on_floor(): player.velocity.y = 5.65
 	elif ui.screen=="play":
 		if event is InputEventMouseMotion:
-			var speed:float = 0.00042+prefs.sense*0.000042
-			player.rotate_y(-event.relative.x*speed)
-			eye.rotation.x = clampf(eye.rotation.x-event.relative.y*speed,-1.48,1.47)
+			if not mouse_lock or Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
+				var sensitivity:float = 0.00042+prefs.sense*0.000042
+				_turn_view(-event.screen_relative*sensitivity)
 		elif event is InputEventMouseButton and event.pressed:
 			match event.button_index:
 				MOUSE_BUTTON_LEFT: interact(false)
 				MOUSE_BUTTON_RIGHT:
 					if not store.hand().is_empty(): store.act("drop",_drop_position())
 
+func _turn_view(delta:Vector2):
+	player.rotate_y(delta.x)
+	eye.rotation.x = clampf(eye.rotation.x+delta.y,-1.48,1.47)
+
 func _physics_process(dt:float):
 	if ui.screen!="play": return
+	var keyboard_look := Vector2(
+		float(Input.is_physical_key_pressed(KEY_LEFT))-float(Input.is_physical_key_pressed(KEY_RIGHT)),
+		float(Input.is_physical_key_pressed(KEY_UP))-float(Input.is_physical_key_pressed(KEY_DOWN))
+	)
+	if not keyboard_look.is_zero_approx():
+		_turn_view(keyboard_look.normalized()*1.75*dt)
 	var axes := Vector3(float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),0,
 		float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W))).normalized()
 	var speed := 7.1 if Input.is_physical_key_pressed(KEY_SHIFT) else 4.2
