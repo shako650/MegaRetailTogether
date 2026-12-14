@@ -264,7 +264,7 @@ func _home():
 		var badge := 0
 		match id:
 			MAIL: badge = MAIL_KEYS.size()-model.s.read.size()
-			CARE: badge = model.chores().size()
+			CARE: badge = model.care_tasks().size()
 			WEB: badge = quote.boxes
 		if badge>0:
 			_box(mid+21,490,30,29,"c74738",14,3)
@@ -651,7 +651,7 @@ func _stocking(enabled:bool):
 	_move(0)
 
 func _care():
-	var tasks:Array = model.supplies() if stocking else model.chores()
+	var tasks:Array = model.supplies() if stocking else model.care_tasks()
 	if stocking and model.tutorial_step()=="pickup":
 		var shipment:Dictionary = model.tutorial_box()
 		if shipment:
@@ -667,7 +667,7 @@ func _care():
 	_b("Уборка",742,101,176,45,_stocking.bind(false),SOFT if stocking else ACCENT,INK if stocking else WHITE,18,"Tidy")
 	_b("Выкладка",929,101,187,45,_stocking.bind(true),ACCENT if stocking else SOFT,WHITE if stocking else INK,18,"Stock")
 	_box(33,164,1086,93,"e1ede6",12)
-	var info := [["На полках","%d / %d" % [status.count,model.s.racks.size()*24]],["Заполненность","%d %%" % status.fill],["Порядок","%d %%" % status.order],["На полу",str(status.loose)],["Чужая полка",str(status.wrong)]]
+	var info := [["На полках","%d / %d" % [status.count,model.s.racks.size()*24]],["Заполненность","%d %%" % status.fill],["Порядок товаров","%d %%" % status.order],["Товары на полу",str(status.loose)],["Чужая полка",str(status.wrong)]]
 	for i in info.size():
 		_t(info[i][0],42+i*214,173,210,29,16,MUTED,false,1)
 		_t(info[i][1],42+i*214,199,210,47,24,INK,true,1)
@@ -682,13 +682,24 @@ func _care():
 		var task:Dictionary = tasks[i]
 		var y := 273+i%4*72
 		_box(35,y+70,1073,1,LINE)
-		_icon(Products.icon(model.goods.keys().find(task.sku)),46,y+10,36,49)
-		_t(model.goods[task.sku].title,104,y,290,70,19,INK,true)
-		var place := "На полу" if task.type=="floor" else "Стеллаж %d, ряд %d снизу" % [task.id+1,1+int(task.slot/6)]
+		var title:String
+		var place:String
+		match task.type:
+			"cardboard":
+				title = "Пустая коробка"
+				place = "Склад" if task.point.z < -7.82 else "Торговый зал"
+			"wipe":
+				title = "Протереть кассу"
+				place = "Касса у входа"
+			_:
+				_icon(Products.icon(model.goods.keys().find(task.sku)),46,y+10,36,49)
+				title = model.goods[task.sku].title
+				place = "На полу" if task.type=="floor" else "Стеллаж %d, ряд %d снизу" % [task.id+1,1+int(task.slot/6)]
+		_t(title,104,y,290,70,19,INK,true)
 		_t(place,425,y,396,70,18,MUTED)
 		_b("Показать в зале",873,y+11,222,47,host._cmd.bind("locate",task),ACCENT,WHITE,17,"Find%d" % i)
 	if tasks:
-		_t("Метка исчезнет, когда вы поднимете товар.",38,572,705,49,17,MUTED)
+		_t("Метка исчезнет, когда задание выполнено.",38,572,705,49,17,MUTED)
 		_pages(tasks.size(),4,930)
 
 func _supplies(tasks:Array):

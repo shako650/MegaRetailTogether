@@ -34,6 +34,9 @@ static func describe(model,hit:Dictionary) -> Dictionary:
 		title = model.goods[h.items[0]].title
 		meta = package(h.items) if box else ""
 	match kind:
+		"cardboard":
+			title = "Пустая коробка"
+			actions = [["ЛКМ / E","Убрать картон"]]
 		"second":
 			if not h:
 				title = "Касса 2"
@@ -77,6 +80,9 @@ static func describe(model,hit:Dictionary) -> Dictionary:
 			var guest:Dictionary = model.front()
 			if h:
 				alert = "Для расчёта освободите руки"
+			elif model.can_wipe():
+				title = "Касса"
+				actions = [["ЛКМ / E","Протереть"]]
 			elif not guest:
 				title = "Покупатель подходит" if model.s.queue else "Касса свободна"
 			else:

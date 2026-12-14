@@ -6,6 +6,8 @@ const Kit = preload("res://src/mesh_kit.gd")
 var products := ProductKit.new()
 var batches := {}
 var floor_items := {}
+var cartons := {}
+var cardboard_mesh:Mesh
 var counter_items := []
 var in_hand := MeshInstance3D.new()
 var frame := MeshInstance3D.new()
@@ -74,7 +76,36 @@ func _batch(sku:String,poses:Array):
 	for i in poses.size():
 		mm.set_instance_transform(i,poses[i])
 
+func _sync_care(model,world):
+	var debris:Dictionary = model.s.get("cardboard",{})
+	for id in cartons.keys():
+		if debris.has(id) and debris[id]==cartons[id].get_meta("point"): continue
+		cartons[id].collision_layer = 0
+		cartons[id].queue_free()
+		cartons.erase(id)
+	if cardboard_mesh==null:
+		var kit := Kit.new()
+		kit.box(Vector3(0,-0.047,0),Vector3(0.61,0.016,0.43),"bc935f")
+		for side in [-1,1]:
+			kit.box(Vector3(side*0.32,0.018,0),Vector3(0.13,0.018,0.43),"c9a677",Vector3(0,0,side*0.48))
+			kit.box(Vector3(0,-0.026,side*0.225),Vector3(0.53,0.018,0.13),"aa8052",Vector3(side*0.42,0,0))
+		kit.box(Vector3(0,-0.037,0.03),Vector3(0.074,0.005,0.35),"d9bd90")
+		cardboard_mesh = kit.bake()
+	for id in debris:
+		if cartons.has(id): continue
+		var point:Vector3 = debris[id]
+		var base:StaticBody3D = world.body(point+Vector3.UP*0.064,Vector3(0.77,0.126,0.56),"cardboard",id)
+		base.rotation.y = float(id%7)*0.31
+		base.collision_layer = 2
+		base.set_meta("point",point)
+		var mesh := MeshInstance3D.new()
+		mesh.mesh = cardboard_mesh
+		base.add_child(mesh)
+		cartons[id] = base
+	world.till_marks.visible = model.s.get("dirty_till",false)
+
 func sync(model,world):
+	_sync_care(model,world)
 	world.fixtures.sync(model)
 	for i in model.s.racks.size():
 		while world.built<=model.site_of(i): world.rack(world.built)

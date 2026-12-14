@@ -344,6 +344,10 @@ func _aim():
 		if kind=="floor" and store.s.floor.has(id) and store.s.floor[id].has("cart"):
 			kind = "cart"
 		match kind:
+			"cardboard":
+				if not h:
+					target = {"type":"cardboard","id":id}
+					inventory.highlight(obj.position,obj.get_child(0).shape.size*1.04,obj.rotation.y)
 			"second":
 				target = {"type":"second"}
 			"bay":
@@ -430,4 +434,7 @@ func interact(use:bool):
 			if store.act("slot",r,slot) and h:
 				inventory.settle(store.s.racks[r],r,slot)
 		"sign": change("tablet")
-		"till": store.act("serve")
+		"cardboard": store.act("tidy_cardboard",target.id)
+		"till":
+			if store.can_wipe(): store.act("wipe")
+			else: store.act("serve")

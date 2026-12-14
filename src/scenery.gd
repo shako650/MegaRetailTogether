@@ -23,6 +23,7 @@ var doors := []
 var price_tags := []
 var built := 0
 var rack_nodes := []
+var till_marks:MeshInstance3D
 var fixtures = preload("res://src/fixtures.gd").new()
 
 func body(p:Vector3,size:Vector3,kind:String="",id:int=-1) -> StaticBody3D:
@@ -92,6 +93,7 @@ func build():
 	_ceiling()
 	_outside()
 	_register()
+	_make_till_marks()
 	_clock(Vector3(4.01,3.715,-7.51),0)
 	_clock(Vector3(-3.8,4.19,8.75),PI)
 	_dock()
@@ -308,6 +310,13 @@ func _register():
 		for side in [-1,1]:
 			k.box(L.queue_point(i)+Vector3(0.079*side,0.012,0),Vector3(0.171,0.008,0.042),"ab854b",Vector3(0,side*0.5,0))
 	k.finish(self)
+
+func _make_till_marks():
+	var p := L.COUNTER
+	for i in 6:
+		k.box(Vector3(-0.25+i*0.062,1.053,0.42+sin(i*4.3)*0.13),Vector3(0.055+i*0.009,0.0015,0.015),"816d58",Vector3(0,i*0.78,0))
+	till_marks = k.finish(self,p)
+	till_marks.hide()
 
 func _dock():
 	_slab(Vector3(3.28,2.45,-13.6),Vector3(13.6,4.9,0.29),INK)

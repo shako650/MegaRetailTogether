@@ -300,6 +300,32 @@ func chores() -> Array:
 				tasks.append({"type":"rack","id":r,"slot":slot,"sku":sku,"point":Layout.slot_point(site_of(r),slot)+Vector3.UP*0.18})
 	return tasks
 
+func care_tasks() -> Array:
+	var tasks := chores()
+	for id in s.get("cardboard",{}):
+		tasks.append({"type":"cardboard","id":id,"point":s.cardboard[id]+Vector3.UP*0.19})
+	if can_wipe():
+		tasks.append({"type":"wipe","point":Layout.COUNTER+Vector3.UP*1.14})
+	return tasks
+
+func can_wipe() -> bool:
+	return s.phase=="prep" and s.get("dirty_till",false)
+
+func _empty_carton(near:Vector3):
+	# A folded box is light debris. It does not reserve a delivery slot.
+	if not s.has("cardboard"): s.cardboard = {}
+	var points:Dictionary = s.cardboard
+	for i in 12:
+		var offset := Vector3.RIGHT.rotated(Vector3.UP,i*TAU/6.0)*(0.55+0.5*floorf(i/6.0))
+		var at := Vector3(near.x,0,near.z)+offset
+		if not Layout.walkable(at,0.35,s.upgrades): continue
+		if points.values().any(func(other): return at.distance_squared_to(other)<0.42): continue
+		if not _free(at,false): continue
+		var id:int = s.get("cardboard_next",0)
+		points[id] = at
+		s.cardboard_next = id+1
+		return
+
 func supplies() -> Array:
 	var result := []
 	if hand():
@@ -353,6 +379,8 @@ func facing(sku:String,from:Vector3) -> Dictionary:
 
 func task_active(task:Dictionary) -> bool:
 	if task.is_empty(): return false
+	if task.type=="cardboard": return s.get("cardboard",{}).has(task.id)
+	if task.type=="wipe": return can_wipe()
 	if task.type in ["floor","box"]: return s.floor.has(task.id)
 	if task.type=="fill":
 		return hand() and hand().items[0]==task.sku and task.has("slot") and s.racks[task.id].slots[task.slot]=="" and s.racks[task.id].labels[task.slot/Layout.LANES] in ["",task.sku]
@@ -455,6 +483,13 @@ func act(op:String, a:Variant=null, b:Variant=null, actor:int=LOCAL) -> bool:
 		return false
 	var held := hand(actor)
 	match op:
+		"tidy_cardboard":
+			if held or not s.get("cardboard",{}).erase(a): return false
+			notice.emit("Картон убран")
+		"wipe":
+			if held or not can_wipe(): return false
+			s.dirty_till = false
+			notice.emit("Касса чистая")
 		"skip_tutorial":
 			if not s.stats.erase("tutorial"): return false
 		"install":
@@ -520,6 +555,7 @@ func act(op:String, a:Variant=null, b:Variant=null, actor:int=LOCAL) -> bool:
 				s.hands[actor] = _take_unit(obj)
 				if obj.items.is_empty():
 					s.floor.erase(a)
+					_empty_carton(obj.pos)
 			else:
 				obj.erase("cart")
 				obj.erase("bay")
@@ -538,6 +574,8 @@ func act(op:String, a:Variant=null, b:Variant=null, actor:int=LOCAL) -> bool:
 				s.hands.erase(actor)
 			if not held.items.is_empty():
 				_floor_add(held.items,held.box,point,held.angle,held.get("costs",[]))
+			elif held.box:
+				_empty_carton(point)
 		"turn":
 			if held.is_empty():
 				return false
@@ -564,6 +602,8 @@ func act(op:String, a:Variant=null, b:Variant=null, actor:int=LOCAL) -> bool:
 					s.stats.tutorial.stocked = true
 				if held.items.is_empty():
 					s.hands.erase(actor)
+					if held.box:
+						_empty_carton(Layout.slot_point(site_of(a),b)+Vector3(0,0,1.05))
 		"open":
 			if s.phase!="prep" or s.relax:
 				return false
@@ -623,6 +663,7 @@ func _settle(guest:Dictionary,automatic:bool):
 	if automatic: s.stats.staff_sales += 1
 	else:
 		s.queue.pop_front()
+		s.dirty_till = true
 		if s.stats.has("tutorial"): s.stats.tutorial.served = true
 	guest.mode = "leave"
 	if not automatic: notice.emit("Оплачено   +%d ₽" % total)
