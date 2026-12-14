@@ -249,7 +249,8 @@ func _home():
 	_t(_money(model.s.cash),777,19,329,56,32,INK,true,2)
 	_end_button()
 	_tutorial_card()
-	if model.s.phase=="prep" and model.s.history and model.s.history.back().get("demand",{}).get("stock",{}):
+	var yesterday:Dictionary = model.s.history.back() if model.s.history else {}
+	if model.s.phase=="prep" and (yesterday.get("demand",{}).get("stock",{}) or yesterday.get("sales",{})):
 		_b("Пополнить полки",886,143,222,45,_morning_replenishment,WHITE,INK,17,"MorningStock")
 	for i in ORDER.size():
 		var id:int = ORDER[i]
@@ -384,7 +385,7 @@ func _checkout():
 		_t("Сборная коробка" if sku=="mix" else model.goods[sku].title,37,y,250,56,18,INK,true)
 		_t("%d шт." % ((8 if sku=="mix" else 6)*qty),292,y,86,56,17,MUTED)
 		_quantity(sku,393,y+7)
-		_t(_money(qty*model.box_cost(sku)),555,y,155,56,19,INK,true,2)
+		_t(_money(model.order_line_total(sku,qty)),555,y,155,56,19,INK,true,2)
 	_pages(keys.size(),6,267,576)
 	_b("Очистить",31,574,140,41,host._cmd.bind("clear_basket"),"00000000",JAM)
 	_box(752,182,367,396,WHITE,15)
@@ -396,6 +397,13 @@ func _checkout():
 	_box(777,347,314,1,LINE)
 	_t("Итого",777,358,125,49,21,INK,true)
 	_t(_money(quote.total),906,358,184,49,23,INK,true,2)
+	var savings := 0
+	for sku in keys:
+		var qty:int = model.s.basket[sku]
+		savings += qty*model.box_cost(sku)-model.order_line_total(sku,qty)
+	if not model.s.relax:
+		var offer := "От 3 коробок одного товара — скидка" if savings==0 else "Скидка за объём   "+_money(savings)
+		_t(offer,777,447,324,31,15,ACCENT)
 	var detail := "Останется "+_money(left)
 	if left<0: detail = "Не хватает "+_money(-left)
 	if free<quote.boxes: detail = "На разгрузке мало места"
@@ -552,7 +560,8 @@ func _replenishment(row:Dictionary):
 	_b("К продажам",428,101,236,44,_show_replenishment.bind(false),SOFT,INK,17,"Sales")
 	var missing:Dictionary = row.get("demand",{}).get("stock",{})
 	var expensive:Dictionary = row.get("demand",{}).get("price",{})
-	var keys: Array = model.goods.keys().filter(func(sku): return missing.has(sku) or expensive.has(sku))
+	var sales:Dictionary = row.get("sales",{})
+	var keys: Array = model.goods.keys().filter(func(sku): return missing.has(sku) or expensive.has(sku) or sales.has(sku))
 	keys.sort_custom(func(a,b):
 		var total_a:int = missing.get(a,0)+expensive.get(a,0)
 		var total_b:int = missing.get(b,0)+expensive.get(b,0)
@@ -562,23 +571,31 @@ func _replenishment(row:Dictionary):
 		_t("За этот день нет записанных отказов",34,241,1083,92,25,MUTED,false,1)
 		return
 	_t("Товар",36,164,258,37,17,MUTED)
-	_t("Не было",322,164,115,37,17,MUTED,false,1)
-	_t("Дорого",454,164,115,37,17,MUTED,false,1)
+	_t("Продано",300,164,84,37,16,MUTED,false,1)
+	_t("Не было",389,164,90,37,16,MUTED,false,1)
+	_t("Дорого",485,164,90,37,17,MUTED,false,1)
 	_t("Полка / запас сейчас",586,164,223,37,17,MUTED,false,1)
 	for i in range(offset*6,mini(keys.size(),offset*6+6)):
 		var sku:String = keys[i]
 		var y := 202+(i%6)*59
 		_box(34,y,1084,1,LINE)
-		_t(model.goods[sku].title,36,y,279,59,18,INK,true)
-		_t(str(missing.get(sku,0)),322,y,115,59,18,INK,false,1)
-		_t(str(expensive.get(sku,0)),454,y,115,59,18,INK,false,1)
+		_t(model.goods[sku].title,36,y,262,59,18,INK,true)
+		_t(str(sales.get(sku,{}).get("qty",0)),300,y,84,59,18,INK,false,1)
+		_t(str(missing.get(sku,0)),389,y,90,59,18,INK,false,1)
+		_t(str(expensive.get(sku,0)),485,y,90,59,18,INK,false,1)
 		_t("%d  /  %d" % [counts[sku].shelf,counts[sku].reserve],586,y,223,59,18,INK,false,1)
-		var task:Dictionary = model.replenishment_task(sku) if missing.get(sku,0)>0 else {}
+		var sold:int = sales.get(sku,{}).get("qty",0)
+		var needs_stock:bool = missing.get(sku,0)>0 or sold>counts[sku].correct
+		var task:Dictionary = model.replenishment_task(sku) if needs_stock else {}
 		if task:
 			var caption := ("Найти сборную коробку" if task.mixed else "Найти коробку") if task.type=="box" else ("Показать полку" if task.type=="fill" else "Найти товар")
+			if task.type=="box":
+				var box:Dictionary = model.s.floor[task.id]
+				if box.has("bay"): caption = "Ячейка "+Store.Equipment.address(box.bay)
+				elif box.has("cart"): caption = "Найти тележку"
 			_b(caption,843,y+8,273,43,host._cmd.bind("locate",task),ACCENT,WHITE,17,"Restock_"+sku)
 		else:
-			var needs_order:bool = missing.get(sku,0)>0 and counts[sku].shelf==0 and counts[sku].reserve==0
+			var needs_order:bool = needs_stock and counts[sku].reserve==0 and (counts[sku].shelf==0 or sold>counts[sku].correct)
 			if needs_order or expensive.get(sku,0)>0:
 				var app := WEB if needs_order else PRICES
 				_b("К поставщику" if needs_order else "Проверить цену",843,y+8,273,43,_open_product.bind(app,sku),SOFT,ACCENT,17,"Restock_"+sku)

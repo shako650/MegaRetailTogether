@@ -224,7 +224,7 @@ func _menu():
 	label(p,"RETAIL",Rect2(-6,155,438,87),88,MILK,true)
 	panel(p,Rect2(0,261,64,4),SUN,1)
 	label(p,"T O G E T H E R",Rect2(83,241,310,42),25,SUN,true)
-	var saved := FileAccess.file_exists(Store.FILE) or FileAccess.file_exists(Store.LEGACY_FILE)
+	var saved := FileAccess.file_exists(Store.continue_path())
 	var first := "Продолжить" if saved else "Новая игра"
 	var second := "Новая игра" if saved else "Продолжить"
 	var new_game := _cmd.bind("new",false,true)

@@ -42,8 +42,8 @@ jobs:
       - name: Upload Windows game
         uses: actions/upload-artifact@v4
         with:
-          name: Ryabina-11-Windows-x64
-          path: build/Ryabina-11-Windows-x64.zip
+          name: Ryabina-12-Windows-x64
+          path: build/Ryabina-12-Windows-x64.zip
           compression-level: 0
           if-no-files-found: error
   verify-windows:
@@ -53,11 +53,11 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: Ryabina-11-Windows-x64
+          name: Ryabina-12-Windows-x64
       - name: Launch the packaged executable on Windows
         shell: pwsh
         run: |
-          Expand-Archive -Path Ryabina-11-Windows-x64.zip -DestinationPath game
+          Expand-Archive -Path Ryabina-12-Windows-x64.zip -DestinationPath game
           Push-Location game
           $run = Start-Process -FilePath .\MegaRetailTogether.exe -ArgumentList '--headless','--quit-after','10','--log-file','startup.log' -PassThru
           if (-not $run.WaitForExit(60000)) { throw "Startup timed out" }

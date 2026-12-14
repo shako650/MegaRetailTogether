@@ -26,3 +26,4 @@ run_check -s tests/economy.gd
 run_check -s tests/checkout.gd
 run_check -s tests/upgrades.gd
 run_check -s tests/tutorial.gd
+run_check -s tests/stock.gd

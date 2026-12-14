@@ -44,7 +44,7 @@ func _data():
 	for key in ["wages","staff_until","staff_sales","promo_sales"]: m.s.stats.erase(key)
 	check(m.save(SAVE),"write old format")
 	m = Store.new()
-	check(m.restore(SAVE) and m.s.version==3 and m.s.prices.tea==14 and m.s.stats.wages==0,"upgrade 08")
+	check(m.restore(SAVE) and m.s.version==4 and m.s.prices.tea==14 and m.s.stats.wages==0,"upgrade 08")
 	check(not m.act("order","tea") and not m.act("unlock",5),"cold stock locked")
 	m.s.cash = 90
 	check(not m.act("install","cart") and m.s.cash==90,"reject unaffordable")

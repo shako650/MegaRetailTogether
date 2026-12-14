@@ -100,7 +100,7 @@ func _test():
 		game.crowd.advance(model,0.05)
 		if model.front(): break
 	check(game.crowd.recoveries==0 and model.tutorial_step()=="checkout","first shopper gets to checkout")
-	check(model.front().get("cart",[])==[{"sku":"corn","price":11,"promo":false}],"first shopper picks corn")
+	check(model.front().get("cart",[])==[{"sku":"corn","price":11,"cost":6,"promo":false}],"first shopper picks corn")
 	model.tick(29)
 	check(model.queue_remaining()==19.0 and model.s.stats.walkouts==0,"first shopper waits beyond normal deadline")
 	game._command("save")
