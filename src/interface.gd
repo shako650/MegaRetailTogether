@@ -358,10 +358,11 @@ func _catalog(p:Control):
 			btn(cell,"+",Rect2(468,31,48,50),_cmd.bind("price",sku,price+1),LINE,INK,24).disabled = price>=item.price*3
 		n += 1
 	if page==0:
-		label(p,"Доставка сразу на склад. Вход в дальней стене справа.",Rect2(35,623,648,62),18,DIM)
+		label(p,"Сегодня: "+model.shift_forecast()+".",Rect2(35,618,648,30),18,SEA,true)
+		label(p,"Заказы сразу привозят на склад у дальней стены.",Rect2(35,650,648,30),16,DIM)
 		btn(p,"Микс   /   8 случайных" if model.s.relax else "Микс   /   8 случайных   ·   %d ₽" % Store.MIX_PRICE,Rect2(710,626,401,57),_cmd.bind("order","mix"),SUN)
 	else:
-		label(p,"Покупатели реже выбирают дорогие товары. Цена фиксируется при снятии с полки.",Rect2(35,623,1076,62),18,DIM)
+		label(p,"Цена выше бюджета покупателя приводит к отказу. Цена в корзине не меняется.",Rect2(35,623,1076,62),18,DIM)
 
 func _upgrades(p:Control):
 	for i in 4:
@@ -388,17 +389,30 @@ func _summary(p:Control,y:int,w:int):
 		label(line,str(rows[i][1]),Rect2(19,0,w-104,46),19,INK,true,2)
 	label(p,"* Выручка минус каталожная себестоимость проданных товаров.",Rect2(36,y+363,w-70,33),15,DIM)
 
+func _demand_panel(p:Control,y:int,w:int):
+	var d:Dictionary = model.demand_summary()
+	var box := panel(p,Rect2(35,y,w-70,72),LINE,5)
+	label(box,"Не купили: нет товара на полке — %d   ·   выше бюджета — %d" % [d.stock,d.price],Rect2(14,3,w-98,30),16,INK,true)
+	var advice := "Прогноз: "+String(model.shift_forecast())+"."
+	if d.stock>0 and d.stock>=d.price:
+		advice = "Чаще не хватало: "+str(model.goods[d.top_stock].title)+"."
+	elif d.price>0:
+		advice = "Чаще отказывались из-за цены: "+str(model.goods[d.top_price].title)+"."
+	label(box,advice,Rect2(14,34,w-98,28),15,SEA)
+
 func _stats(p:Control):
 	_summary(p,180,1150)
+	_demand_panel(p,578,1150)
 	var info:Dictionary = model.metrics()
 	var s:Dictionary = model.s
 	var prev := "Первый день" if s.history.is_empty() else "Вчера  %d ₽" % s.history.back().revenue
-	label(p,"На полках   %d / %d      ·      На полу   %d      ·      В очереди   %d      ·      %s" % [info.count,s.racks.size()*24,info.loose,s.queue.size(),prev],Rect2(37,612,1078,58),20,SEA,true)
+	label(p,"На полках   %d / %d      ·      На полу   %d      ·      В очереди   %d      ·      %s" % [info.count,s.racks.size()*24,info.loose,s.queue.size(),prev],Rect2(37,659,1078,50),20,SEA,true)
 
 func _report():
-	var p := _center(722,621)
+	var p := _center(722,698)
 	panel(p,Rect2(0,0,722,83),INK,7)
 	label(p,"Итоги дня  %d" % model.s.day,Rect2(36,11,413,62),29,MILK,true)
 	label(p,"%d ₽" % model.s.cash,Rect2(398,11,286,62),27,SUN,true,2)
 	_summary(p,95,722)
-	btn(p,"Следующий день   →",Rect2(35,525,650,60),_cmd.bind("next"),AQUA,INK,21)
+	_demand_panel(p,502,722)
+	btn(p,"Следующий день   →",Rect2(35,611,650,60),_cmd.bind("next"),AQUA,INK,21)

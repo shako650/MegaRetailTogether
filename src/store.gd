@@ -2,6 +2,7 @@ extends RefCounted
 
 const Catalog = preload("res://src/catalog.gd")
 const Layout = preload("res://src/layout.gd")
+const ShiftEconomy = preload("res://src/shift_economy.gd")
 const FILE = "user://retail_v1.sav"
 const RACK_PRICE = 160
 const MIX_PRICE = 56
@@ -305,7 +306,7 @@ func metrics() -> Dictionary:
 
 func _finish():
 	s.phase = "report"
-	var row:Dictionary = s.stats.duplicate()
+	var row:Dictionary = s.stats.duplicate(true)
 	row.day = s.day
 	row.cash = s.cash
 	s.history.append(row)
@@ -330,31 +331,52 @@ func tick(dt:float):
 		_finish()
 		changed.emit()
 
-# Weighted by price. A shopper only commits to a price when collecting a unit.
+# Assign a shopping list independently of displayed stock. In-progress saves
+# from v0.2 have no plan and receive one for the remaining items on next choice.
+func _ensure_plan(g:Dictionary):
+	if not g.has("wants"):
+		g.wants = ShiftEconomy.make_plan(goods,s.groups,int(s.day),maxi(0,int(g.goal)-g.cart.size()),rng)
+		g.want_index = 0
+
+func shift_forecast() -> String:
+	return ShiftEconomy.forecast(int(s.day))
+
+func demand_summary() -> Dictionary:
+	return ShiftEconomy.summary(s.stats)
+
+func _retire_request(g:Dictionary, sku:String, outcome:String):
+	ShiftEconomy.register(s.stats,sku,outcome)
+	g.want_index += 1
+
 func _choose(g:Dictionary):
-	var candidates := []
-	for r in s.racks.size():
-		var rack:Dictionary = s.racks[r]
-		for slot in Layout.CAPACITY:
-			var sku:String = rack.slots[slot]
-			if sku=="":
-				continue
-			var ratio:float = float(s.prices[sku])/goods[sku].price
-			if rng.randf()<=clampf(1.7-ratio,0.04,1.0):
-				candidates.append(Vector2i(r,slot))
-	if g.cart.size()>=g.goal or candidates.is_empty():
-		if g.cart.is_empty():
-			g.mode = "leave"
-		else:
-			s.queue.append(g.id)
-			g.mode = "queue"
+	_ensure_plan(g)
+	while int(g.want_index)<g.wants.size():
+		var request:Dictionary = g.wants[g.want_index]
+		var sku:String = request.sku
+		var candidates:Array[Vector2i] = []
+		for r in s.racks.size():
+			var slots:Array = s.racks[r].slots
+			for slot in Layout.CAPACITY:
+				if slots[slot]==sku:
+					candidates.append(Vector2i(r,slot))
+		if candidates.is_empty():
+			_retire_request(g,sku,"stock")
+			continue
+		if int(s.prices[sku])>int(request.limit):
+			_retire_request(g,sku,"price")
+			continue
+		var choice:Vector2i = candidates[rng.randi_range(0,candidates.size()-1)]
+		g.rack = choice.x
+		g.slot = choice.y
+		g.mode = "shop"
+		var point := Layout.slot_point(g.rack,g.slot)
+		g.target = Vector3(point.x,0,point.z+1.12)
 		return
-	var choice:Vector2i = candidates[rng.randi_range(0,candidates.size()-1)]
-	g.rack = choice.x
-	g.slot = choice.y
-	g.mode = "shop"
-	var point := Layout.slot_point(g.rack,g.slot)
-	g.target = Vector3(point.x,0,point.z+1.12)
+	if g.cart.is_empty():
+		g.mode = "leave"
+	else:
+		s.queue.append(g.id)
+		g.mode = "queue"
 
 func destination(g:Dictionary) -> Vector3:
 	match g.mode:
@@ -371,14 +393,31 @@ func arrived(id:int):
 			_choose(g)
 		"shop":
 			var sku:String = s.racks[g.rack].slots[g.slot]
-			if sku!="":
-				_remove(g.rack,g.slot)
-				if g.mess:
-					g.mess = false
-					if not _misplace(g,sku):
+			if not g.has("wants"):
+				# Finish the leg already stored in legacy v1 saves; then make a new plan.
+				if sku!="":
+					_remove(g.rack,g.slot)
+					var legacy_misplaced := false
+					if g.mess:
+						g.mess = false
+						legacy_misplaced = _misplace(g,sku)
+					if not legacy_misplaced:
 						g.cart.append({"sku":sku,"price":s.prices[sku]})
-				else:
-					g.cart.append({"sku":sku,"price":s.prices[sku]})
+			elif int(g.want_index)<g.wants.size():
+				var request:Dictionary = g.wants[g.want_index]
+				if sku==request.sku:
+					if int(s.prices[sku])>int(request.limit):
+						_retire_request(g,sku,"price")
+					else:
+						_remove(g.rack,g.slot)
+						var misplaced := false
+						if g.mess:
+							g.mess = false
+							misplaced = _misplace(g,sku)
+						# When misplaced, retry the same wish with mess already cleared.
+						if not misplaced:
+							g.cart.append({"sku":sku,"price":s.prices[sku]})
+							_retire_request(g,sku,"picked")
 			_choose(g)
 		"queue":
 			if s.queue.front()==id:

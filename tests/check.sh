@@ -16,5 +16,6 @@ for source in src/*.gd tests/*.gd; do
 done
 run_check --quit-after 5
 run_check -s tests/logic.gd
+run_check -s tests/economy.gd
 run_check -s tests/art.gd
 run_check -s tests/smoke.gd
