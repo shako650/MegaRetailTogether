@@ -11,6 +11,9 @@ func photo(file:String):
 	await process_frame
 	await RenderingServer.frame_post_draw
 	var image := root.get_texture().get_image()
+	if game.ui.screen=="play" and game.world.register_time.text!=game.ui.hud.hours:
+		push_error("Register and HUD clocks differ in "+file)
+		failed = true
 	var result := image.save_png("res://build/visual/"+file+".png")
 	print(file," ",error_string(result))
 	if result != OK: failed = true
@@ -40,6 +43,8 @@ func _capture():
 	game._aim()
 	await photo("store")
 	game.change("tablet")
+	if game.ui.tablet.slide and game.ui.tablet.slide.is_running(): game.ui.tablet.slide.custom_step(1)
+	await process_frame
 	await photo("tablet")
 	game.ui._tab(1)
 	await photo("price")
@@ -63,9 +68,18 @@ func _capture():
 	face(Vector3(-7.05,0,3.54),L.slot_point(0,4)+Vector3.UP*0.154)
 	await photo("stock")
 	m.act("drop",Vector3(1,0,-10))
+	var nav:RID = game.get_world_3d().navigation_map
+	for attempt in 240:
+		if NavigationServer3D.map_get_closest_point_owner(nav,L.ENTRANCE).is_valid(): break
+		await physics_frame
+	if not NavigationServer3D.map_get_closest_point_owner(nav,L.ENTRANCE).is_valid():
+		push_error("Shop navigation not ready")
+		quit(1)
+		return
 	m.act("open")
 	for i in 1560:
 		m.tick(1.0/30)
+		game.world.set_minutes(int(m.s.minutes))
 		game.crowd.advance(m,1.0/30)
 	game.ui.toast.hide()
 	face(Vector3(5.05,0,7.85),Vector3(2.31,1.11,1.21))
@@ -78,6 +92,7 @@ func _capture():
 	m.act("close")
 	for i in 1700:
 		m.tick(1.0/30)
+		game.world.set_minutes(int(m.s.minutes))
 		game.crowd.advance(m,1.0/30)
 		if m.front() and not m.act("scan"): m.act("pay")
 		if m.s.phase=="report": break
@@ -95,6 +110,18 @@ func _capture():
 	await photo("liquids")
 	fill(["flask","bowl","light","towel","ball","pyramid","robot","car"])
 	await photo("home")
+	game._command("new",false)
+	game.ui.toast.hide()
+	face(Vector3(-5.211,0,3.461),Vector3(-6.991,3.19,1.31))
+	await photo("detail")
+	face(Vector3(-8.253,0,-0.75),Vector3(-6.991,3.19,1.31))
+	await photo("reverse")
+	face(Vector3(0.19,0,3.13),Vector3(1.76,3.13,1.31))
+	await photo("drinks")
+	face(Vector3(-0.2,0,-3.95),Vector3(-2.41,3.21,-7.521))
+	await photo("brand")
+	face(Vector3(4.35,0,6.83),Vector3(6.88,2.42,4.35))
+	await photo("till_sign")
 	DirAccess.remove_absolute(game.save_path)
 	quit(1 if failed else 0)
 

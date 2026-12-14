@@ -8,6 +8,7 @@ func _ready():
 	clips.pay = _tone(850,0.32,1280)
 	clips.open = _tone(518,0.3,777)
 	clips.order = _tone(525,0.18,775)
+	clips.checkout = clips.order
 	clips.slot = _tone(362,0.082,470)
 	clips.drop = _tone(152,0.11,100)
 	clips.tap = _tone(480,0.073)
@@ -28,5 +29,6 @@ func _tone(hz:float,duration:float,second:=0.0) -> AudioStreamWAV:
 	return wav
 
 func cue(key:String):
+	if DisplayServer.get_name()=="headless": return
 	stream = clips.get(key,clips.tap)
 	play()

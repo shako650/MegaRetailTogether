@@ -11,35 +11,23 @@ const AQUA = "f4be78"
 const SEA = "376963"
 const SUN = "f3bf80"
 const LINE = "dce3e6"
-const NIGHT = "111c24e6"
+const NIGHT = "212323ec"
 const LOGO = preload("res://art/cart.svg")
 
 signal command(action:String, arg:Variant, extra:Variant)
 var model
 var screen := ""
 var last_screen := ""
-var page := 0
-var group := 0
+var tablet := preload("res://src/tablet.gd").new()
+var locator := preload("res://src/locator.gd").new()
 var root := Control.new()
 var modal := Control.new()
-var hud := Control.new()
+const Hud = preload("res://src/hud.gd")
+const Copy = preload("res://src/hud_copy.gd")
+var hud := Hud.new()
 var toast:Panel
 var toast_text:Label
 var ttl := 0.0
-var money:Label
-var clock:Label
-var state:Label
-var order:Label
-var fill:Label
-var shelf_meter:Panel
-var order_meter:Panel
-var objective:Label
-var bag:Label
-var hint:Label
-var prompt:Panel
-var till:Panel
-var receipt:Label
-var dot:Panel
 var preferences:Dictionary
 
 func _ready():
@@ -50,9 +38,13 @@ func _ready():
 		item.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for item in [root,hud,modal]:
 		item.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hud()
-	toast = panel(root,Rect2(-311,127,622,45),SEA,16,0.5)
-	toast_text = label(toast,"",Rect2(0,0,622,45),18,MILK,true,1)
+	hud.add_child(locator)
+	locator.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	locator.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	locator.clear()
+	root.add_child(tablet)
+	toast = panel(root,Rect2(-311,127,622,45),NIGHT,5,0.5)
+	toast_text = label(toast,"",Rect2(0,0,622,45),17,MILK,false,1)
 	toast.hide()
 
 func skin(color:String,r:int=16,shadow:=0) -> StyleBoxFlat:
@@ -126,76 +118,27 @@ func _logo(parent:Control,x:float,y:float,sz:float):
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	attach(parent,icon,Rect2(x,y,sz,sz))
 
-func _hud():
-	var left := panel(hud,Rect2(24,22,338,68),NIGHT,6,0,0,5)
-	panel(left,Rect2(0,0,4,68),SUN,2)
-	money = label(left,"",Rect2(20,1,160,40),25,MILK,true)
-	clock = label(left,"",Rect2(21,36,184,24),15,"c0cdd3")
-	state = label(left,"",Rect2(166,10,153,46),16,SUN,true,2)
-	var right := panel(hud,Rect2(-338,22,314,79),NIGHT,6,1,0,5)
-	fill = label(right,"",Rect2(17,4,283,26),16,MILK,true)
-	order = label(right,"",Rect2(17,45,282,27),15,"d2dbe0")
-	for x in [17,164]: panel(right,Rect2(x,34,132,4),"4d585e",2)
-	shelf_meter = panel(right,Rect2(17,34,132,4),SUN,2)
-	order_meter = panel(right,Rect2(164,34,132,4),"88beac",2)
-	var bottom := panel(hud,Rect2(24,-66,446,42),NIGHT,16,0,1)
-	objective = label(bottom,"",Rect2(16,0,424,42),15,MILK)
-	var keys := panel(hud,Rect2(-333,-66,309,42),NIGHT,16,1,1)
-	label(keys,"TAB    Планшет     /     ESC    Пауза",Rect2(0,0,309,42),15,MILK,true,1)
-	prompt = panel(hud,Rect2(-333,-198,666,70),NIGHT,17,0.5,1.0,6)
-	prompt.hide()
-	hint = label(prompt,"",Rect2(0,0,666,70),17,MILK,true,1)
-	var hand := panel(hud,Rect2(-329,-151,299,58),NIGHT,16,1,1)
-	bag = label(hand,"",Rect2(0,0,299,58),16,AQUA,true,1)
-	till = panel(hud,Rect2(-338,109,314,139),NIGHT,18,1)
-	receipt = label(till,"",Rect2(17,9,282,122),18,MILK,true)
-	dot = panel(hud,Rect2(-3,-3,6,6),MILK,5,0.5,0.5,4)
-
-func context(value:String,focus:bool):
-	prompt.visible = value!=""
-	hint.text = value
-	dot.modulate = Color(AQUA if focus else MILK)
+func context(hit:Dictionary):
+	hud.focus(model,hit)
 
 func time_text() -> String:
-	var minutes := int(model.s.minutes)
-	return "День %d    ·    %02d:%02d" % [model.s.day,minutes/60,minutes%60]
+	return "День %d     %s" % [model.s.day,Copy.clock(int(model.s.minutes))]
 
 func status() -> String:
-	if model.s.relax and model.s.phase=="prep": return "Сортировка"
-	return {"prep":"Подготовка","open":"Открыто","closing":"Закрытие","report":"Итоги"}[model.s.phase]
+	return Copy.phase(model.s)
 
 func update_hud():
-	var s:Dictionary = model.s
-	var stats:Dictionary = model.metrics()
-	money.text = "%d ₽" % s.cash
-	state.text = status()
-	clock.text = time_text()
-	shelf_meter.size.x = 1.32*stats.fill
-	order_meter.size.x = 1.32*stats.order
-	fill.text = "Полки  %d%%           Порядок  %d%%" % [stats.fill,stats.order]
-	order.text = "Не на месте  %d     ·     На полу  %d" % [stats.wrong,stats.loose]
-	var h:Dictionary = model.hand()
-	bag.get_parent().visible = not h.is_empty()
-	if h:
-		bag.text = ("Коробка  ×%d" % h.items.size() if h.box else "В руках")+"\n"+model.goods[h.items[0]].title
-	var g:Dictionary = model.front()
-	till.visible = not g.is_empty()
-	if g:
-		var next := "Готово к оплате" if g.scanned==g.cart.size() else str(model.goods[g.cart[g.scanned].sku].title)
-		receipt.text = "КАССА    ·    В очереди  %d\n%s\nВ чеке      %d из %d\nК оплате   %d ₽" % [s.queue.size(),next,g.scanned,g.cart.size(),model.receipt(g)]
-	if s.relax:
-		objective.text = "Свободная сортировка   ·   Бесплатные поставки"
-	elif s.phase=="prep":
-		objective.text = "Закажите товар или откройте магазин через TAB"
-	elif g:
-		objective.text = "Обслужите покупателя на кассе справа от входа"
-	else:
-		objective.text = "В магазине  %d    ·    В очереди  %d    ·    Продано  %d" % [s.guests.size(),s.queue.size(),s.stats.sold]
+	hud.sync(model,preferences.hud)
 
-func show_notice(value:String):
+func show_notice(value:String,duration:=3.2):
 	toast_text.text = value
+	var width := toast_text.get_minimum_size().x+44
+	toast.size.x = width
+	toast.position.x = (root.size.x-width)/2
+	toast_text.size.x = width
+	toast.modulate.a = 1.0
 	toast.show()
-	ttl = 3.2
+	ttl = duration
 
 func _process(dt:float):
 	if ttl>0:
@@ -203,12 +146,15 @@ func _process(dt:float):
 		toast.modulate.a = clampf(ttl*3.0,0,1)
 		if ttl<=0: toast.hide()
 	if model!=null and screen=="play":
-		clock.text = time_text()
+		hud.set_time(int(model.s.minutes))
+		hud.update_queue_warning(model)
 
 func display(next:String):
 	if next=="settings" and next!=screen: last_screen = screen
+	var arrive := screen!="tablet"
+	if next!="tablet": tablet.hide()
 	screen = next
-	toast.position.y = 121 if next=="play" else 4
+	toast.position.y = 88 if next=="play" else 4
 	for child in modal.get_children():
 		modal.remove_child(child)
 		child.queue_free()
@@ -225,7 +171,7 @@ func display(next:String):
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shade.color = Color("0d1822a4")
 	match screen:
-		"tablet": _tablet()
+		"tablet": tablet.open(self,arrive)
 		"pause": _pause()
 		"settings": _settings()
 		"report": _report()
@@ -271,7 +217,7 @@ func _pause():
 		btn(p,row[0],Rect2(40,y,396,54),_cmd.bind(row[1],row[2]),AQUA if y==134 else LINE)
 
 func _settings():
-	var p := _center(585,532)
+	var p := _center(585,643)
 	panel(p,Rect2(0,0,585,97),INK,7)
 	label(p,"Настройки",Rect2(40,18,505,62),30,MILK,true)
 	var fields := [["Громкость","volume",0,100],["Чувствительность мыши","sense",1,100],["Графика","quality",0,2]]
@@ -297,108 +243,41 @@ func _settings():
 		refresh.call(slider.value)
 		slider.value_changed.connect(refresh)
 		slider.value_changed.connect(func(n:float): _cmd("setting",item[1],int(n)))
-	btn(p,"Готово",Rect2(44,439,494,57),_cmd.bind("ui",last_screen),AQUA)
+	label(p,"Интерфейс в игре",Rect2(44,425,390,34),20,INK,true)
+	label(p,"F2 в игре",Rect2(418,425,119,34),17,DIM,true,2)
+	for i in 3:
+		var active:bool = preferences.hud==i
+		var tab := btn(p,["Сдержанный","Рябина","Погружение"][i],Rect2(44+168*i,470,158,46),_choose_hud.bind(i),SEA if active else LINE,MILK if active else INK,17)
+		tab.name = "HudMode%d" % i
+	btn(p,"Готово",Rect2(44,553,494,57),_cmd.bind("ui",last_screen),AQUA)
+
+func _choose_hud(i:int):
+	_cmd("setting","hud",i)
+	display("settings")
 
 func _tab(index:int):
-	page = index
-	display("tablet")
-
-func _filter(index:int):
-	group = index
-	display("tablet")
-
-func _tablet():
-	var p := _center(1150,734)
-	panel(p,Rect2(0,0,1150,97),INK,6)
-	_logo(p,30,22,58)
-	label(p,"Управление магазином",Rect2(104,9,429,51),26,MILK,true)
-	label(p,time_text()+"    /    "+status(),Rect2(105,54,440,23),15,"bbc8cf")
-	label(p,"%d ₽" % model.s.cash,Rect2(509,21,271,61),27,MILK,true,2)
-	var prep:bool = model.s.phase=="prep" and not model.s.relax
-	var closing:bool = model.s.phase=="closing"
-	var caption := "Открыть магазин" if prep else ("Обслужите очередь" if closing else "Завершить день")
-	btn(p,caption,Rect2(808,26,235,52),_cmd.bind("open" if prep else "close"),AQUA if prep else SUN,INK,18).disabled = closing
-	btn(p,"×",Rect2(1055,26,61,52),_cmd.bind("ui","play"),"35424d",MILK,30)
-	for i in 4:
-		btn(p,["Закупки","Цены","Развитие","Статистика"][i],Rect2(28+i*275,112,268,46),_tab.bind(i),SEA if page==i else LINE,MILK if page==i else DIM)
-	if page<2:
-		_catalog(p)
-	elif page==2:
-		_upgrades(p)
-	else:
-		_stats(p)
-
-func _catalog(p:Control):
-	for i in 5:
-		var title:String = C.GROUPS[i]
-		if i not in model.s.groups: title += "  ⁺"
-		btn(p,title,Rect2(30+i*219,171,211,44),_filter.bind(i),PAPER,INK if group==i else DIM,17)
-		if i==group: panel(p,Rect2(56+i*219,215,161,3),SEA,1)
-	if group not in model.s.groups:
-		label(p,"Категория закрыта",Rect2(31,319,1088,69),33,INK,true,1)
-		btn(p,"Перейти к развитию",Rect2(386,426,376,58),_tab.bind(2),AQUA)
-		return
-	var n := 0
-	for sku in model.goods:
-		var item:Dictionary = model.goods[sku]
-		if item.group!=group: continue
-		var cell := panel(p,Rect2(31+n%2*549,233+floori(n/2.0)*122,539,112),MILK,17)
-		var img := TextureRect.new()
-		img.texture = preload("res://src/products.gd").icon(model.goods.keys().find(sku))
-		img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		attach(cell,img,Rect2(16,16,60,80))
-		label(cell,item.title,Rect2(92,15,268,38),18,INK,true)
-		label(cell,"Закупка  %d ₽    /    Цена  %d ₽" % [item.cost,model.s.prices[sku]],Rect2(93,49,274,42),15,DIM)
-		if page==0:
-			btn(cell,"Взять  6 шт." if model.s.relax else "6 шт.  ·  %d ₽" % (6*item.cost),Rect2(371,32,151,49),_cmd.bind("order",sku),LINE,INK,17)
-		else:
-			var price:int = model.s.prices[sku]
-			btn(cell,"−",Rect2(344,31,48,50),_cmd.bind("price",sku,price-1),LINE,INK,24).disabled = price<=1
-			label(cell,str(price),Rect2(395,30,69,51),21,SEA,true,1)
-			btn(cell,"+",Rect2(468,31,48,50),_cmd.bind("price",sku,price+1),LINE,INK,24).disabled = price>=item.price*3
-		n += 1
-	if page==0:
-		label(p,"Доставка сразу на склад. Вход в дальней стене справа.",Rect2(35,623,648,62),18,DIM)
-		btn(p,"Микс   /   8 случайных" if model.s.relax else "Микс   /   8 случайных   ·   %d ₽" % Store.MIX_PRICE,Rect2(710,626,401,57),_cmd.bind("order","mix"),SUN)
-	else:
-		label(p,"Покупатели реже выбирают дорогие товары. Цена фиксируется при снятии с полки.",Rect2(35,623,1076,62),18,DIM)
-
-func _upgrades(p:Control):
-	for i in 4:
-		var id := i+2
-		var cell := panel(p,Rect2(32,185+i*126,1086,112),MILK)
-		var done:bool = id in model.s.groups if i<3 else model.s.racks.size()>=12
-		var title:String = C.GROUPS[id] if i<3 else "Дополнительный стеллаж"
-		var subtitle := "Открывает 6 новых товаров" if i<3 else "24 места у дальней стены   ·   %d из 2" % (model.s.racks.size()-10)
-		panel(cell,Rect2(16,17,11,78),SEA if i<3 else SUN,5)
-		label(cell,title,Rect2(49,17,695,40),23,INK,true)
-		label(cell,subtitle,Rect2(49,59,698,36),17,DIM)
-		var price:int = C.UNLOCK[id] if i<3 else Store.RACK_PRICE
-		btn(cell,"Доступно" if done else ("Установить" if model.s.relax else "Купить   ·   %d ₽" % price),Rect2(818,28,239,57),_cmd.bind("unlock" if i<3 else "rack",id),AQUA).disabled = done
+	tablet.go(index)
 
 func _summary(p:Control,y:int,w:int):
 	var s:Dictionary = model.s.stats
-	var rows := [["Обслужено покупателей",s.visits],["Продано товаров",s.sold],
-		["Выручка","%d ₽" % s.revenue],["Закупки","%d ₽" % (-s.purchases)],["Развитие","%d ₽" % (-s.investment)],
-		["Изменение баланса","%+d ₽" % (s.revenue-s.purchases-s.investment)],
-		["Валовая прибыль*","%+d ₽" % (s.revenue-s.cost)]]
+	var rows := [["Покупателей   %d" % s.visits,"Продано   %d шт." % s.sold],
+		["Выручка",Copy.rubles(s.revenue)],["Себестоимость проданного",Copy.rubles(-s.cost)],
+		["Реклама",Copy.rubles(-s.advertising)],["Закупки и развитие",Copy.rubles(-s.purchases-s.investment)],
+		["Изменение баланса",Copy.rubles(model.delta(s))],["Прибыль за день",Copy.rubles(model.operating_profit(s))]]
 	for i in rows.size():
 		var line := panel(p,Rect2(34,y+51*i,w-68,46),(MILK if i%2==0 else PAPER) if i!=6 else "cfe4dc",3)
 		label(line,rows[i][0],Rect2(19,0,w-104,46),18,INK,i>=5)
 		label(line,str(rows[i][1]),Rect2(19,0,w-104,46),19,INK,true,2)
-	label(p,"* Выручка минус каталожная себестоимость проданных товаров.",Rect2(36,y+363,w-70,33),15,DIM)
-
-func _stats(p:Control):
-	_summary(p,180,1150)
-	var info:Dictionary = model.metrics()
-	var s:Dictionary = model.s
-	var prev := "Первый день" if s.history.is_empty() else "Вчера  %d ₽" % s.history.back().revenue
-	label(p,"На полках   %d / %d      ·      На полу   %d      ·      В очереди   %d      ·      %s" % [info.count,s.racks.size()*24,info.loose,s.queue.size(),prev],Rect2(37,612,1078,58),20,SEA,true)
+	label(p,"Прибыль учитывает себестоимость проданных товаров и рекламу.",Rect2(36,y+363,w-70,33),15,DIM)
 
 func _report():
-	var p := _center(722,621)
+	var p := _center(722,722)
 	panel(p,Rect2(0,0,722,83),INK,7)
 	label(p,"Итоги дня  %d" % model.s.day,Rect2(36,11,413,62),29,MILK,true)
 	label(p,"%d ₽" % model.s.cash,Rect2(398,11,286,62),27,SUN,true,2)
 	_summary(p,95,722)
-	btn(p,"Следующий день   →",Rect2(35,525,650,60),_cmd.bind("next"),AQUA,INK,21)
+	var d:Dictionary = model.demand_summary()
+	var stats:Dictionary = model.s.stats
+	label(p,"Не купили, шт.   ·   Нет на полке %d   ·   Выше бюджета %d" % [d.stock,d.price],Rect2(36,503,650,31),17,INK,true)
+	label(p,"Ушли из очереди %d чел.   ·   Оставили корзины на %s" % [stats.get("walkouts",0),Copy.rubles(stats.get("abandoned_value",0))],Rect2(36,539,650,33),17,DIM)
+	btn(p,"Следующий день   →",Rect2(35,630,650,60),_cmd.bind("next"),AQUA,INK,21)

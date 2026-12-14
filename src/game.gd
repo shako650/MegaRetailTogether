@@ -18,15 +18,16 @@ var eye := Camera3D.new()
 var menu_cam := Camera3D.new()
 var target := {}
 var stride := 0.0
-var prefs := {"volume":66,"sense":40,"quality":1}
+var prefs := {"volume":66,"sense":40,"quality":1,"hud":0,"wall":0}
+var settings_path := "user://settings.cfg"
 var save_path := Store.FILE
 var mouse_lock := true
 
 func _ready():
 	var config := ConfigFile.new()
-	if config.load("user://settings.cfg")==OK:
+	if config.load(settings_path)==OK:
 		for key in prefs:
-			prefs[key] = clampi(int(config.get_value("game",key,prefs[key])),0,2 if key=="quality" else 100)
+			prefs[key] = clampi(int(config.get_value("game",key,prefs[key])),0,2 if key in ["quality","hud","wall"] else 100)
 	add_child(world)
 	world.build()
 	add_child(inventory)
@@ -70,13 +71,23 @@ func _use_store(model):
 	player.rotation.y = store.s.yaw
 	eye.rotation.x = store.s.pitch
 	player.velocity = Vector3.ZERO
-	ui.page = 0
-	ui.group = 0
+	ui.locator.clear()
+	ui.tablet.reset()
 	_sync()
 
 func _sync():
+	if ui.locator.item: _refresh_locator()
 	inventory.sync(store,world)
 	ui.update_hud()
+
+func _refresh_locator():
+	var task:Dictionary = ui.locator.item
+	if store.task_active(task): return
+	if task.type in ["box","fill"] and store.hand() and (task.type=="fill" or task.sku==store.hand().items[0]):
+		ui.locator.item = store.facing(store.hand().items[0],player.position)
+		if ui.locator.item: return
+		ui.show_notice("Нет места в подходящем ряду. Освободите полку.")
+	ui.locator.clear()
 
 func _end_day():
 	_save(true)
@@ -102,7 +113,7 @@ func change(next:String):
 	var playing := next=="play"
 	if playing:
 		eye.make_current()
-		ui.context("",false)
+		ui.context({})
 	elif next=="menu":
 		menu_cam.make_current()
 		ui.toast.hide()
@@ -121,7 +132,7 @@ func _command(op:String,a:Variant=null,b:Variant=null):
 		"new":
 			_use_store(Store.new(a))
 			change("play")
-			ui.show_notice("TAB  ·  Планшет магазина       E  ·  Взаимодействие")
+			ui.show_notice("Tab   Планшет       F2   Вид интерфейса")
 		"continue":
 			var saved := Store.new()
 			if saved.restore(save_path):
@@ -131,14 +142,30 @@ func _command(op:String,a:Variant=null,b:Variant=null):
 				ui.show_notice("Сохранение недоступно или повреждено")
 		"quit":
 			get_tree().quit()
+		"unmark":
+			ui.locator.clear()
+			ui.tablet.refresh()
+		"locate":
+			if a.type=="fill":
+				a = store.facing(a.sku,player.position)
+				if not a:
+					ui.show_notice("Нет места в подходящем ряду. Освободите полку.")
+					return
+			if store.task_active(a):
+				ui.locator.item = a.duplicate()
+				change("play")
+				ui.locator.track(store,eye)
 		"save":
 			_save()
 		"setting":
 			prefs[a] = b
-			_apply_settings()
+			if a in ["hud","wall"]:
+				ui.update_hud()
+			else:
+				_apply_settings()
 			var config := ConfigFile.new()
 			for key in prefs: config.set_value("game",key,prefs[key])
-			config.save("user://settings.cfg")
+			if config.save(settings_path)!=OK: ui.show_notice("Не удалось сохранить настройки")
 		_:
 			if op=="rack" and store.s.racks.size()<L.RACKS.size():
 				var p:Vector3 = L.RACKS[store.s.racks.size()]
@@ -160,7 +187,8 @@ func _input(event:InputEvent):
 		if code==KEY_ESCAPE:
 			match ui.screen:
 				"play": change("pause")
-				"tablet","pause": change("play")
+				"tablet": ui.tablet.back()
+				"pause": change("play")
 				"settings": change(ui.last_screen)
 			get_viewport().set_input_as_handled()
 		elif code==KEY_TAB and ui.screen in ["play","tablet"]:
@@ -168,6 +196,10 @@ func _input(event:InputEvent):
 			get_viewport().set_input_as_handled()
 		elif ui.screen=="play":
 			match code:
+				KEY_F2:
+					_command("setting","hud",(int(prefs.hud)+1)%3)
+					ui.show_notice(ui.hud.NAMES[prefs.hud],1.2)
+				KEY_X: ui.locator.clear()
 				KEY_E: interact(true)
 				KEY_R: store.act("turn")
 				KEY_SPACE:
@@ -201,6 +233,7 @@ func _physics_process(dt:float):
 		stride += player.get_real_velocity().length()*dt*2.35
 	eye.position.y = 1.61+sin(stride)*0.012
 	store.tick(dt)
+	world.set_minutes(int(store.s.minutes))
 	crowd.advance(store,dt)
 	inventory.animate(dt,stride)
 	_doors(dt)
@@ -228,10 +261,6 @@ func _aim():
 	inventory.ghost.hide()
 	target = {}
 	var h:Dictionary = store.hand()
-	var text := ""
-	if h: text = "ЛКМ   На полку      /      ПКМ   Положить      /      R   Повернуть"
-	if h.get("box",false):
-		text += "\nE   Распаковать коробку"
 	var from := eye.global_position
 	var ray := PhysicsRayQueryParameters3D.create(from,from-eye.global_basis.z*3.32,3,[player.get_rid()])
 	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
@@ -243,32 +272,22 @@ func _aim():
 			"rack":
 				if hit.normal.z>0.8 and id<store.s.racks.size():
 					var depth := 0.235/maxf(0.25,eye.global_basis.z.z)
-					text = _rack_focus(id,hit.position-eye.global_basis.z*depth,h)
-				else: text = "Подойдите к полкам с лицевой стороны"
+					_rack_focus(id,hit.position-eye.global_basis.z*depth,h)
+				else: target = {"reason":"back"}
 			"floor":
 				if store.s.floor.has(id) and h.is_empty():
-					var item:Dictionary = store.s.floor[id]
 					target = {"type":"floor","id":id}
 					inventory.highlight(obj.position,obj.get_child(0).shape.size*1.04,obj.rotation.y)
-					var title:String = store.goods[item.items[0]].title
-					if item.box:
-						text = "Коробка  ×%d     /     Сверху  ·  %s\nЛКМ   Взять коробку       E   Достать товар" % [item.items.size(),title]
-					else: text = title+"\nЛКМ   Поднять"
 			"sign":
 				target = {"type":"sign"}
 				inventory.highlight(L.SIGN,Vector3(1.46,0.88,0.19))
-				text = "E   Управление магазином"
 			"till":
 				target = {"type":"till"}
 				inventory.highlight(L.COUNTER+Vector3(-0.12,1.125,0),Vector3(0.79,0.073,0.63))
-				var g:Dictionary = store.front()
-				if h: text = "ПКМ   Освободите руки для работы на кассе"
-				elif g.is_empty(): text = "Касса   ·   Пока никто не ждёт"
-				elif g.scanned<g.cart.size(): text = "ЛКМ  /  E     Сканировать  ·  "+store.goods[g.cart[g.scanned].sku].title
-				else: text = "E    Принять оплату   +%d ₽" % store.receipt(g)
-	ui.context(text,not target.is_empty())
+	ui.context(target)
+	if ui.locator.item: ui.locator.track(store,eye)
 
-func _rack_focus(id:int,hit:Vector3,h:Dictionary) -> String:
+func _rack_focus(id:int,hit:Vector3,h:Dictionary):
 	var p:Vector3 = hit-L.RACKS[id]
 	var row := clampi(roundi((p.y-L.BASE-0.155)/L.PITCH),0,L.LEVELS-1)
 	var col := clampi(roundi(p.x/L.STEP+2.5),0,L.LANES-1)
@@ -282,7 +301,8 @@ func _rack_focus(id:int,hit:Vector3,h:Dictionary) -> String:
 			distance = diff
 			best = j
 	if best<0:
-		return "Стеллаж заполнен" if h else "Свободное место"
+		if h: target = {"reason":"full"}
+		return
 	var at := L.slot_point(id,best)
 	var code:String = h.items[0] if h else rack.slots[best]
 	var label:String = rack.labels[floori(best/6.0)]
@@ -290,9 +310,6 @@ func _rack_focus(id:int,hit:Vector3,h:Dictionary) -> String:
 	target = {"type":"rack","id":id,"slot":best}
 	inventory.highlight(at+Vector3.UP*0.207,Vector3(0.381,0.412,0.388),0,wrong)
 	if h: inventory.preview(at,h)
-	var name_text:String = store.goods[code].title+"    ·    %d ₽" % store.s.prices[code]
-	if wrong: name_text += "    /    Здесь  ·  "+store.goods[label].title
-	return name_text+"\nЛКМ   "+("Поставить" if h else "Взять товар")
 
 func interact(use:bool):
 	_aim()
@@ -308,12 +325,4 @@ func interact(use:bool):
 			if store.act("slot",r,slot) and h:
 				inventory.settle(store.s.racks[r],r,slot)
 		"sign": change("tablet")
-		"till":
-			var g:Dictionary = store.front()
-			if g and not h:
-				if g.scanned<g.cart.size():
-					var index:int = g.scanned
-					var start:Vector3 = inventory.counter_items[index].position
-					if store.act("scan"):
-						inventory.slide(index,start)
-				elif use: store.act("pay")
+		"till": store.act("serve")

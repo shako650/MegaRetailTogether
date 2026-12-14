@@ -2,14 +2,24 @@ extends RefCounted
 
 const Catalog = preload("res://src/catalog.gd")
 const Layout = preload("res://src/layout.gd")
+const ShiftEconomy = preload("res://src/shift_economy.gd")
+const QUEUE_PATIENCE = 28.0
+const QUEUE_WARNING = 9.0
 const FILE = "user://retail_v1.sav"
 const RACK_PRICE = 160
 const MIX_PRICE = 56
+const AD_FEE = 12
 const DOCKS = 12
 const MAX_GUESTS = 6
 const OPEN_AT = 540.0
 const CLOSE_AT = 1200.0
 const LOCAL = 1
+const VISITOR_STYLES = 12
+const WATCH_STYLE = 7
+const BREAKFAST = ["milk","corn"]
+
+static func customer_style(id:int) -> int:
+	return id%VISITOR_STYLES
 
 signal changed
 signal sound(cue:String)
@@ -24,7 +34,7 @@ func _init(relax:bool=false):
 	var prices := {}
 	for sku in goods:
 		prices[sku] = goods[sku].price
-	s = {"version":1,"cash":1000,"day":1,"relax":relax,"phase":"prep","minutes":480.0,
+	s = {"version":2,"basket":{},"read":{},"cash":1000,"day":1,"relax":relax,"phase":"prep","minutes":480.0,
 		"prices":prices,"groups":[0,1],"racks":[],"floor":{},"hands":{},"next":1,
 		"guests":{},"queue":[],"delay":0.0,"stats":_empty_stats(),"history":[],
 		"player":Layout.START,"yaw":0.0,"pitch":-0.09}
@@ -42,7 +52,7 @@ func _init(relax:bool=false):
 	_floor_add(["lime","corn","pasta","milk","beans","water"],true,Layout.dock_point(5),0)
 
 func _empty_stats() -> Dictionary:
-	return {"revenue":0,"purchases":0,"investment":0,"sold":0,"cost":0,"visits":0}
+	return {"revenue":0,"purchases":0,"investment":0,"sold":0,"cost":0,"visits":0,"ledger":[],"sales":{},"campaign":"","advertising":0,"walkouts":0,"abandoned_value":0}
 
 func _add_rack():
 	var slots := []
@@ -128,27 +138,138 @@ func _mixed_items(pool:Array) -> Array:
 		remaining -= goods[unit].cost
 	return result
 
-func _order(sku:String) -> bool:
-	var mixed := sku=="mix"
+func box_cost(sku:String) -> int:
+	if s.relax: return 0
+	return MIX_PRICE if sku=="mix" else goods[sku].cost*6
+
+func available(sku:String) -> bool:
+	return sku=="mix" or (goods.has(sku) and goods[sku].group in s.groups)
+
+func free_docks() -> Array:
+	var result := []
+	for i in DOCKS:
+		var point := Layout.dock_point(DOCKS-1-i)
+		if _free(point,true): result.append(point)
+	return result
+
+func quote(draft:Dictionary) -> Dictionary:
+	var total := 0
+	var boxes := 0
+	for sku in draft:
+		var qty = draft[sku]
+		if not sku is String or not available(sku) or not qty is int or qty<1 or qty>DOCKS: return {}
+		boxes += qty
+		if boxes>DOCKS: return {}
+		total += box_cost(sku)*qty
+	return {"boxes":boxes,"total":total}
+
+func _post(title:String,value:int,lines:Dictionary={}):
+	if s.relax: return
+	s.stats.ledger.append({"minute":int(s.minutes),"title":title,"value":value,"balance":s.cash,"lines":lines.duplicate(true)})
+
+# Assemble and validate the entire order before charging or spawning anything.
+func _deliver(draft:Dictionary) -> bool:
+	var q := quote(draft)
+	if not q or not q.boxes: return false
+	var points := free_docks()
+	if q.boxes>points.size():
+		notice.emit("На разгрузке свободно мест: %d" % points.size())
+		return false
+	if q.total>s.cash:
+		notice.emit("Не хватает %d ₽" % (q.total-s.cash))
+		return false
 	var pool := []
-	for id in goods:
-		if goods[id].group in s.groups:
-			pool.append(id)
-	if not mixed and sku not in pool:
-		return false
-	var at = dock()
-	if at==null:
-		notice.emit("Освободите место в зоне разгрузки")
-		return false
-	var units := _mixed_items(pool) if mixed else [sku,sku,sku,sku,sku,sku]
-	if units.is_empty(): return false
-	var total:int = MIX_PRICE if mixed else goods[sku].cost*6
-	if s.relax: total = 0
-	if not _spend(total,"purchases"):
-		return false
-	_floor_add(units,true,at,0)
-	notice.emit("Доставлено на склад  ·  %d шт." % units.size() + ("   −%d ₽" % total if total else ""))
+	for sku in goods:
+		if available(sku): pool.append(sku)
+	var contents := []
+	for sku in draft:
+		for i in draft[sku]:
+			var units := _mixed_items(pool) if sku=="mix" else [sku,sku,sku,sku,sku,sku]
+			if units.is_empty(): return false
+			contents.append(units)
+	if not _spend(q.total,"purchases"): return false
+	for i in contents.size(): _floor_add(contents[i],true,points[i],0)
+	_post("Поставка · %d кор." % q.boxes,-q.total,draft)
+	notice.emit("На складе  ·  %d кор." % q.boxes + ("     −%d ₽" % q.total if q.total else ""))
 	return true
+
+func featured() -> String:
+	# Advertisers alternate by day. Opening another department cannot change
+	# a quotation the player has already seen that morning.
+	return ["corn","milk","rice","lime","pasta","berry","honey","orange","cocoa","beans","water","cola"][(s.day-1)%12]
+
+func operating_profit(stats:Dictionary) -> int:
+	return stats.revenue-stats.cost-stats.get("advertising",0)
+
+func delta(stats:Dictionary) -> int:
+	return stats.revenue-stats.purchases-stats.investment-stats.get("advertising",0)
+
+func inventory_counts() -> Dictionary:
+	var counts := {}
+	for sku in goods: counts[sku] = {"shelf":0,"reserve":0,"correct":0}
+	for rack in s.racks:
+		for j in Layout.CAPACITY:
+			var sku:String = rack.slots[j]
+			if sku=="" : continue
+			counts[sku].shelf += 1
+			if rack.labels[j/Layout.LANES]==sku: counts[sku].correct += 1
+	for obj in s.floor.values()+s.hands.values():
+		for sku in obj.items: counts[sku].reserve += 1
+	return counts
+
+func chores() -> Array:
+	var tasks := []
+	for id in s.floor:
+		var item:Dictionary = s.floor[id]
+		if item.box: continue
+		tasks.append({"type":"floor","id":id,"sku":item.items[0],"point":item.pos+Vector3.UP*0.23})
+	for r in s.racks.size():
+		var rack:Dictionary = s.racks[r]
+		for slot in Layout.CAPACITY:
+			var sku:String = rack.slots[slot]
+			if sku!="" and rack.labels[slot/Layout.LANES]!=sku:
+				tasks.append({"type":"rack","id":r,"slot":slot,"sku":sku,"point":Layout.slot_point(r,slot)+Vector3.UP*0.18})
+	return tasks
+
+func supplies() -> Array:
+	var result := []
+	if hand():
+		result.append({"type":"fill","id":LOCAL,"sku":hand().items[0],"units":hand().items.size(),"mixed":hand().items.count(hand().items[0])!=hand().items.size()})
+	for id in s.floor:
+		var obj:Dictionary = s.floor[id]
+		if obj.box:
+			result.append({"type":"box","id":id,"sku":obj.items[0],"units":obj.items.size(),"mixed":obj.items.count(obj.items[0])!=obj.items.size(),"point":obj.pos+Vector3.UP*0.52})
+	return result
+
+# Prefer the nearest matching row. An unlabelled row is a last resort.
+# Never move a unit, accept a wrong label or reserve a slot for the player.
+func facing(sku:String,from:Vector3) -> Dictionary:
+	var best := {}
+	var score := INF
+	for r in s.racks.size():
+		var rack:Dictionary = s.racks[r]
+		for row in Layout.LEVELS:
+			var label:String = rack.labels[row]
+			if label!="" and label!=sku: continue
+			for i in Layout.LANES:
+				var slot:int = row*Layout.LANES+i
+				if rack.slots[slot]!="": continue
+				var at := Layout.slot_point(r,slot)
+				var d := from.distance_squared_to(at)+(10000.0 if label=="" else 0.0)
+				if d<score:
+					best = {"type":"fill","sku":sku,"id":r,"slot":slot,"point":at+Vector3.UP*0.19}
+					score = d
+				break
+	return best
+
+func task_active(task:Dictionary) -> bool:
+	if task.is_empty(): return false
+	if task.type in ["floor","box"]: return s.floor.has(task.id)
+	if task.type=="fill":
+		return hand() and hand().items[0]==task.sku and task.has("slot") and s.racks[task.id].slots[task.slot]=="" and s.racks[task.id].labels[task.slot/Layout.LANES] in ["",task.sku]
+	if task.id>=s.racks.size(): return false
+	var rack:Dictionary = s.racks[task.id]
+	return rack.slots[task.slot]==task.sku and rack.labels[task.slot/Layout.LANES]!=task.sku
 
 func _spend(price:int, bucket:String) -> bool:
 	if s.relax: return true
@@ -166,8 +287,31 @@ func act(op:String, a:Variant=null, b:Variant=null, actor:int=LOCAL) -> bool:
 	var held := hand(actor)
 	match op:
 		"order":
-			if not a is String or not _order(a):
+			if not a is String or not _deliver({a:1}):
 				return false
+		"basket":
+			if not a is String or not available(a) or not b is int or b<0 or b>DOCKS: return false
+			var draft:Dictionary = s.basket.duplicate()
+			if b==0: draft.erase(a)
+			else: draft[a] = b
+			if not quote(draft):
+				notice.emit("В одном заказе до 12 коробок")
+				return false
+			s.basket = draft
+		"checkout":
+			if not _deliver(s.basket): return false
+			s.basket = {}
+		"clear_basket":
+			s.basket = {}
+		"read":
+			if not a is String or a not in ["offer","stock","shift","welcome"]: return false
+			s.read[a] = true
+		"advertise":
+			if s.phase!="prep" or s.relax or s.stats.campaign!="" or a!=featured(): return false
+			if not _spend(AD_FEE,"advertising"): return false
+			s.stats.campaign = a
+			_post("Объявление · "+goods[a].title,-AD_FEE)
+			notice.emit("Объявление выйдет к открытию")
 		"price":
 			if not goods.has(a) or goods[a].group not in s.groups or not b is int or b<1 or b>goods[a].price*3:
 				return false
@@ -178,10 +322,12 @@ func act(op:String, a:Variant=null, b:Variant=null, actor:int=LOCAL) -> bool:
 			if not _spend(Catalog.UNLOCK[a],"investment"):
 				return false
 			s.groups.append(a)
+			_post("Отдел · "+Catalog.GROUPS[a],-Catalog.UNLOCK[a])
 		"rack":
 			if s.racks.size()>=Layout.RACKS.size() or not _spend(RACK_PRICE,"investment"):
 				return false
 			_add_rack()
+			_post("Стеллаж № %d" % s.racks.size(),-RACK_PRICE)
 		"lift","unpack":
 			if not held.is_empty() or not s.floor.has(a):
 				return false
@@ -245,16 +391,18 @@ func act(op:String, a:Variant=null, b:Variant=null, actor:int=LOCAL) -> bool:
 			s.phase = "prep"
 			s.minutes = 480.0
 			s.day += 1
-		"scan","pay":
+			s.read = {}
+		"scan","pay","serve":
 			var guest := front()
-			if guest.is_empty() or not held.is_empty():
+			if guest.is_empty() or guest.cart.is_empty() or not held.is_empty():
 				return false
 			if op=="scan":
 				if guest.scanned>=guest.cart.size():
 					return false
 				guest.scanned += 1
 			else:
-				if guest.scanned!=guest.cart.size() or guest.scanned==0:
+				if op=="serve": guest.scanned = guest.cart.size()
+				if guest.scanned!=guest.cart.size():
 					return false
 				var total := receipt(guest)
 				s.cash += total
@@ -263,6 +411,12 @@ func act(op:String, a:Variant=null, b:Variant=null, actor:int=LOCAL) -> bool:
 				s.stats.sold += guest.cart.size()
 				for line in guest.cart:
 					s.stats.cost += goods[line.sku].cost
+					var sales:Dictionary = s.stats.sales
+					if not sales.has(line.sku): sales[line.sku] = {"qty":0,"revenue":0,"cost":0}
+					sales[line.sku].qty += 1
+					sales[line.sku].revenue += line.price
+					sales[line.sku].cost += goods[line.sku].cost
+				_post("Чек № %d" % s.stats.visits,total)
 				guest.cart.clear()
 				s.queue.pop_front()
 				guest.mode = "leave"
@@ -270,7 +424,7 @@ func act(op:String, a:Variant=null, b:Variant=null, actor:int=LOCAL) -> bool:
 		_:
 			return false
 	changed.emit()
-	sound.emit(op)
+	sound.emit("pay" if op=="serve" else op)
 	return true
 
 func front() -> Dictionary:
@@ -284,6 +438,67 @@ func receipt(g:Dictionary) -> int:
 	for i in g.scanned:
 		total += g.cart[i].price
 	return total
+
+func cart_total(g:Dictionary) -> int:
+	var total := 0
+	for line in g.cart:
+		total += int(line.price)
+	return total
+
+func queue_remaining() -> float:
+	var remaining := QUEUE_PATIENCE
+	for id in s.queue:
+		var g:Dictionary = s.guests[id]
+		remaining = minf(remaining, QUEUE_PATIENCE-float(g.get("queue_wait",0.0)))
+	return maxf(0.0,remaining)
+
+# A shopper owns its basket until payment or abandonment. Return each unit
+# exactly once to a matching shelf or to a recoverable warehouse box.
+func _return_basket(cart:Array):
+	var overflow := []
+	for line in cart:
+		var placed := false
+		for r in s.racks.size():
+			var rack:Dictionary = s.racks[r]
+			for i in Layout.CAPACITY:
+				if rack.slots[i]=="" and rack.labels[floori(i/float(Layout.LANES))]==line.sku:
+					_put(r,i,line.sku,0)
+					placed = true
+					break
+			if placed: break
+		if not placed: overflow.append(line.sku)
+	if overflow.is_empty(): return
+	var at = dock()
+	if at==null:
+		# A full loading area already has a nearby item blocking a dock.
+		# Add returns to that item (or pack the loose unit with them).
+		for item in s.floor.values():
+			for i in DOCKS:
+				var radius := 0.46+(0.46 if item.box else 0.19)
+				if item.pos.distance_squared_to(Layout.dock_point(i))<radius*radius:
+					item.items.append_array(overflow)
+					item.box = true
+					return
+	_floor_add(overflow,true,at,0)
+
+func _advance_queue(dt:float):
+	var lost := 0
+	for id in s.queue.duplicate():
+		var g:Dictionary = s.guests[id]
+		if not g.has("queue_wait") and g.mode!="ready": continue
+		g.queue_wait = float(g.get("queue_wait",0.0)) + dt
+		if g.queue_wait<QUEUE_PATIENCE: continue
+		s.stats.walkouts = int(s.stats.get("walkouts",0))+1
+		s.stats.abandoned_value = int(s.stats.get("abandoned_value",0))+cart_total(g)
+		_return_basket(g.cart)
+		g.cart.clear()
+		g.scanned = 0
+		g.mode = "leave"
+		s.queue.erase(id)
+		lost += 1
+	if lost>0:
+		notice.emit("Ушли из очереди: %d" % lost)
+		changed.emit()
 
 func metrics() -> Dictionary:
 	var count := 0
@@ -305,13 +520,14 @@ func metrics() -> Dictionary:
 
 func _finish():
 	s.phase = "report"
-	var row:Dictionary = s.stats.duplicate()
+	var row:Dictionary = s.stats.duplicate(true)
 	row.day = s.day
 	row.cash = s.cash
 	s.history.append(row)
 	report.emit()
 
 func tick(dt:float):
+	if s.phase in ["open","closing"] and s.queue: _advance_queue(dt)
 	if s.phase=="open":
 		s.minutes = minf(CLOSE_AT,s.minutes+dt*4.0)
 		if s.minutes>=CLOSE_AT:
@@ -325,36 +541,67 @@ func tick(dt:float):
 				s.guests[id] = {"id":id,"pos":Layout.ENTRANCE,"mode":"enter","cart":[],
 					"goal":rng.randi_range(1,3),"scanned":0,"rack":0,"slot":0,
 					"mess":rng.randf()<0.31,"target":Vector3(2,0,7.3)}
+				if customer_style(id)==WATCH_STYLE:
+					s.guests[id].goal = BREAKFAST.size()
 				changed.emit()
 	elif s.phase=="closing" and s.guests.is_empty():
 		_finish()
 		changed.emit()
 
-# Weighted by price. A shopper only commits to a price when collecting a unit.
+# Assign a shopping list independently of displayed stock. In-progress saves
+# from v0.2 have no plan and receive one for the remaining items on next choice.
+func _ensure_plan(g:Dictionary):
+	if not g.has("wants"):
+		g.wants = ShiftEconomy.make_plan(goods,s.groups,int(s.day),maxi(0,int(g.goal)-g.cart.size()),rng)
+		g.want_index = 0
+		if customer_style(g.id)==WATCH_STYLE:
+			for i in g.wants.size():
+				var sku:String = BREAKFAST[i % BREAKFAST.size()]
+				g.wants[i] = {"sku":sku,"limit":roundi(goods[sku].price*1.28)}
+		elif g.wants and g.cart.is_empty() and s.stats.campaign!="":
+			var sku:String = s.stats.campaign
+			if inventory_counts()[sku].correct>0 and rng.randf()<0.45:
+				g.wants[0] = {"sku":sku,"limit":roundi(goods[sku].price*1.28),"advertised":true}
+
+func shift_forecast() -> String:
+	return ShiftEconomy.forecast(int(s.day))
+
+func demand_summary(stats:Dictionary={}) -> Dictionary:
+	return ShiftEconomy.summary(s.stats if stats.is_empty() else stats)
+
+func _retire_request(g:Dictionary, sku:String, outcome:String):
+	ShiftEconomy.register(s.stats,sku,outcome)
+	g.want_index += 1
+
 func _choose(g:Dictionary):
-	var candidates := []
-	for r in s.racks.size():
-		var rack:Dictionary = s.racks[r]
-		for slot in Layout.CAPACITY:
-			var sku:String = rack.slots[slot]
-			if sku=="":
-				continue
-			var ratio:float = float(s.prices[sku])/goods[sku].price
-			if rng.randf()<=clampf(1.7-ratio,0.04,1.0):
-				candidates.append(Vector2i(r,slot))
-	if g.cart.size()>=g.goal or candidates.is_empty():
-		if g.cart.is_empty():
-			g.mode = "leave"
-		else:
-			s.queue.append(g.id)
-			g.mode = "queue"
+	_ensure_plan(g)
+	while int(g.want_index)<g.wants.size():
+		var request:Dictionary = g.wants[g.want_index]
+		var sku:String = request.sku
+		var candidates:Array[Vector2i] = []
+		for r in s.racks.size():
+			var slots:Array = s.racks[r].slots
+			for slot in Layout.CAPACITY:
+				if slots[slot]==sku and (not request.get("advertised",false) or s.racks[r].labels[slot/Layout.LANES]==sku):
+					candidates.append(Vector2i(r,slot))
+		if candidates.is_empty():
+			_retire_request(g,sku,"stock")
+			continue
+		if int(s.prices[sku])>int(request.limit):
+			_retire_request(g,sku,"price")
+			continue
+		var choice:Vector2i = candidates[rng.randi_range(0,candidates.size()-1)]
+		g.rack = choice.x
+		g.slot = choice.y
+		g.mode = "shop"
+		var point := Layout.slot_point(g.rack,g.slot)
+		g.target = Vector3(point.x,0,point.z+1.12)
 		return
-	var choice:Vector2i = candidates[rng.randi_range(0,candidates.size()-1)]
-	g.rack = choice.x
-	g.slot = choice.y
-	g.mode = "shop"
-	var point := Layout.slot_point(g.rack,g.slot)
-	g.target = Vector3(point.x,0,point.z+1.12)
+	if g.cart.is_empty():
+		g.mode = "leave"
+	else:
+		s.queue.append(g.id)
+		g.mode = "queue"
 
 func destination(g:Dictionary) -> Vector3:
 	match g.mode:
@@ -371,19 +618,38 @@ func arrived(id:int):
 			_choose(g)
 		"shop":
 			var sku:String = s.racks[g.rack].slots[g.slot]
-			if sku!="":
-				_remove(g.rack,g.slot)
-				if g.mess:
-					g.mess = false
-					if not _misplace(g,sku):
+			if not g.has("wants"):
+				# Finish the leg already stored in legacy v1 saves; then make a new plan.
+				if sku!="":
+					_remove(g.rack,g.slot)
+					var legacy_misplaced := false
+					if g.mess:
+						g.mess = false
+						legacy_misplaced = _misplace(g,sku)
+					if not legacy_misplaced:
 						g.cart.append({"sku":sku,"price":s.prices[sku]})
-				else:
-					g.cart.append({"sku":sku,"price":s.prices[sku]})
+			elif int(g.want_index)<g.wants.size():
+				var request:Dictionary = g.wants[g.want_index]
+				if sku==request.sku and (not request.get("advertised",false) or s.racks[g.rack].labels[g.slot/Layout.LANES]==sku):
+					if int(s.prices[sku])>int(request.limit):
+						_retire_request(g,sku,"price")
+					else:
+						_remove(g.rack,g.slot)
+						var misplaced := false
+						if g.mess:
+							g.mess = false
+							misplaced = _misplace(g,sku)
+						# When misplaced, retry the same wish with mess already cleared.
+						if not misplaced:
+							g.cart.append({"sku":sku,"price":s.prices[sku]})
+							_retire_request(g,sku,"picked")
 			_choose(g)
 		"queue":
+			if not g.has("queue_wait"): g.queue_wait = 0.0
 			if s.queue.front()==id:
 				g.mode = "ready"
-				notice.emit("Покупатель ждёт на кассе")
+			else:
+				return
 		"leave":
 			s.guests.erase(id)
 	changed.emit()
@@ -423,10 +689,24 @@ func restore(path:String=FILE) -> bool:
 	if bytes.hex_encode().sha256_text()!=checksum:
 		return false
 	var data = bytes_to_var(bytes)
-	if not data is Dictionary or data.get("version")!=1 or not data.has_all(s.keys()):
+	if not data is Dictionary: return false
+	if data.get("version")==1 and data.get("stats") is Dictionary:
+		data.version = 2
+		data.basket = {}
+		data.read = {}
+		data.stats.merge(_empty_stats())
+		data.stats.legacy = true
+	if data.get("version")!=2 or not data.has_all(s.keys()):
 		return false
 	if data.cash<0 or data.racks.size()<10 or data.racks.size()>Layout.RACKS.size():
 		return false
+	if not data.basket is Dictionary or not data.read is Dictionary or not data.stats is Dictionary: return false
+	data.stats.merge({"walkouts":0,"abandoned_value":0})
+	if not data.stats.has_all(_empty_stats().keys()): return false
+	var previous := s
 	s = data
+	if not quote(s.basket):
+		s = previous
+		return false
 	changed.emit()
 	return true

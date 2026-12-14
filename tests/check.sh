@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+mkdir -p build
+touch build/.gdignore
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT
 run_check() {
@@ -17,4 +19,8 @@ done
 run_check --quit-after 5
 run_check -s tests/logic.gd
 run_check -s tests/art.gd
+run_check -s tests/hud.gd
+run_check -s tests/tablet.gd
 run_check -s tests/smoke.gd
+run_check -s tests/economy.gd
+run_check -s tests/checkout.gd

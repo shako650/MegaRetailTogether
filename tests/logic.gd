@@ -21,6 +21,7 @@ func stock(m) -> int:
 	return n
 
 func _initialize():
+	_test_breakfast()
 	var m := Store.new()
 	m.rng.seed = 1874
 	check(m.s.cash==1000 and m.goods.size()==30,"start and unique catalog")
@@ -100,3 +101,23 @@ func _initialize():
 	DirAccess.remove_absolute(PATH)
 	print("Logic: %d checks, %d failed" % [checks,failures])
 	quit(1 if failures else 0)
+
+func _test_breakfast():
+	var m := Store.new()
+	m.rng.seed = 132
+	for i in 5: check(m.act("order","corn"),"trial order")
+	check(m.s.cash==820 and m.act("open"),"trial balance")
+	m.tick(1.0/30)
+	check(m.s.guests.has(7) and m.s.guests[7].goal==2,"watch customer")
+	var before := stock(m)
+	var guest:Dictionary = m.s.guests[7]
+	guest.mess = false
+	for i in 4:
+		guest.pos = m.destination(guest)
+		m.arrived(7)
+	check(guest.mode=="ready" and guest.cart.size()==2,"breakfast collected")
+	check(guest.cart[0].sku=="milk" and guest.cart[1].sku=="corn","breakfast order")
+	check(stock(m)==before and not m.act("pay"),"no free items")
+	check(m.act("scan") and m.act("scan") and m.act("pay"),"complete usual sale")
+	check(m.s.cash==842 and stock(m)==before-2 and not m.act("pay"),"exact receipt once")
+	check(Store.customer_style(19)==Store.WATCH_STYLE,"recurring appearance")

@@ -3,6 +3,8 @@ extends Node3D
 const L = preload("res://src/layout.gd")
 const Kit = preload("res://src/mesh_kit.gd")
 const Contact = preload("res://src/contact.gd")
+const CHERRY = "762b34"
+const CREAM = "f8eaca"
 const INK = "252d32"
 const TEAL = "475656"
 const LIGHT = "f1f0eb"
@@ -11,7 +13,11 @@ const MINT = "f4cc88"
 const WOOD = "ad8562"
 var k := Kit.new()
 var sun:DirectionalLight3D
-var labels := []
+var register_total:Label3D
+var register_cash:Label3D
+var register_time:Label3D
+var clocks := []
+var last_minute := -1
 var sign:Label3D
 var doors := []
 var price_tags := []
@@ -85,6 +91,8 @@ func build():
 	_ceiling()
 	_outside()
 	_register()
+	_clock(Vector3(4.01,3.715,-7.51),0)
+	_clock(Vector3(-3.8,4.19,8.75),PI)
 	_dock()
 	_plant(Vector3(-9.65,0,7.3))
 	_plant(Vector3(-9.65,0,-6.8))
@@ -131,10 +139,6 @@ func _shell():
 	surface(Vector3(-2.75,3.455,-7.641),Vector3(15.8,1.42,0.104),"oak_veneer_01","d7b99b",Vector2(8,0.864))
 	for j in 128:
 		k.box(Vector3(-10.58+j*0.123,3.46,-7.582),Vector3(0.015,1.42,0.021),"5c4737")
-	k.box(Vector3(-2.41,3.47,-7.538),Vector3(5.916,1.036,0.145),INK)
-	label3(Vector3(-2.41,3.48,-7.458),"М Е Г А   М А Р К Е Т",0.391)
-	k.box(Vector3(6.7,3.42,-7.674),Vector3(2.943,0.575,0.109),TEAL)
-	label3(Vector3(6.7,3.42,-7.602),"СКЛАД    ↑",0.292)
 	for x in [5.21,8.19]:
 		for i in 12:
 			k.box(Vector3(x,0.5+i*0.202,-7.539),Vector3(0.132,0.072,0.035),ORANGE,Vector3(0,0,0.4))
@@ -146,7 +150,6 @@ func _shell():
 		k.box(Vector3(x,2.28,9),Vector3(0.1,3.48,0.31),INK)
 	k.box(Vector3(0,4.26,9),Vector3(21.3,1.35,0.35),TEAL)
 	k.box(Vector3(2,3.29,9),Vector3(3.16,0.68,0.3),INK)
-	label3(Vector3(2,3.3,8.83),"В Ы Х О Д",0.34,LIGHT,PI)
 	k.finish(self).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for side in [-1,1]:
 		var parent := _glass(Vector3(2+side*0.77,1.48,9),Vector3(1.54,2.96,0.04))
@@ -195,17 +198,7 @@ func _ceiling():
 	var lamp := k.finish(self)
 	lamp.material_override = white
 	lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for panel in [[-6.0,1.31,"01","Бакалея"],[0.68,1.31,"02","Напитки"],[6.9,4.34,"03","Касса"]]:
-		var p := Vector3(panel[0],3.045,panel[1])
-		for dx in [-0.984,0.984]:
-			k.box(p+Vector3(dx,1.015,0),Vector3(0.013,1.59,0.013),INK)
-		k.box(p,Vector3(2.69,0.608,0.073),INK)
-		for dir in [-1,1]:
-			var angle := 0.0 if dir==1 else PI
-			k.box(p+Vector3(-1.03*dir,0,0.04*dir),Vector3(0.604,0.608,0.019),"d89250")
-			label3(p+Vector3(-1.03*dir,0,0.057*dir),panel[2],0.299,INK,angle)
-			label3(p+Vector3(0.284*dir,0,0.044*dir),panel[3],0.274,LIGHT,angle)
-	k.finish(self)
+	preload("res://src/wayfinding.gd").install(self)
 
 func _outside():
 	surface(Vector3(0,-0.204,0),Vector3(87,0.196,87),"asphalt_02","b7babc",Vector2(18,18))
@@ -248,6 +241,20 @@ func _plant(at:Vector3):
 	plant.scale = Vector3.ONE*1.31
 	Contact.add(self,at+Vector3.UP*0.008,1.33,1.33)
 
+func _clock(at:Vector3,yaw:float):
+	var dial := preload("res://src/wall_clock.gd").new()
+	dial.position = at
+	if yaw==0: dial.scale = Vector3.ONE*0.84
+	dial.rotation.y = yaw
+	add_child(dial)
+	clocks.append(dial)
+
+func set_minutes(minutes:int):
+	if last_minute==minutes: return
+	last_minute = minutes
+	register_time.text = preload("res://src/hud_copy.gd").clock(minutes)
+	for dial in clocks: dial.sync(minutes)
+
 func _register():
 	var p := L.COUNTER
 	body(p+Vector3.UP*0.55,Vector3(1.36,1.12,3.51),"till")
@@ -282,9 +289,11 @@ func _register():
 	k.box(Vector3(-0.556,1.339,-0.417),Vector3(0.019,0.147,0.139),"64b2a1",Vector3(0,0,0.274))
 	k.box(Vector3(0.582,1.608,1.21),Vector3(0.015,0.057,0.735),"45706c")
 	k.finish(self,p)
-	label3(p+Vector3(0.595,1.61,1.21),"КАССА    03       /       ИТОГО",0.031,LIGHT,PI/2)
-	labels.append(label3(p+Vector3(0.583,1.46,1.21),"0 ₽",0.159,MINT,PI/2))
-	label3(p+Vector3(-0.646,0.55,0),"КАССА   03",0.26,LIGHT,-PI/2)
+	label3(p+Vector3(0.595,1.61,1.345),"Рябина   /   Касса",0.04,LIGHT,PI/2)
+	register_time = label3(p+Vector3(0.595,1.61,0.959),"08:00",0.042,LIGHT,PI/2)
+	register_total = label3(p+Vector3(0.583,1.467,1.21),"",0.116,MINT,PI/2)
+	register_cash = label3(p+Vector3(0.583,1.306,1.21),"",0.049,LIGHT,PI/2)
+	label3(p+Vector3(-0.646,0.55,0),"Касса",0.24,LIGHT,-PI/2)
 	for i in 6:
 		for side in [-1,1]:
 			k.box(L.queue_point(i)+Vector3(0.079*side,0.012,0),Vector3(0.171,0.008,0.042),"ab854b",Vector3(0,side*0.5,0))

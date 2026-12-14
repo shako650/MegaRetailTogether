@@ -1,5 +1,6 @@
 extends Node3D
 const L = preload("res://src/layout.gd")
+const Store = preload("res://src/store.gd")
 const Shopper = preload("res://src/shopper.gd")
 
 
@@ -33,7 +34,7 @@ func _ready():
 
 func _spawn(g:Dictionary):
 	var torso := Shopper.new()
-	torso.setup(g.id%12,styles)
+	torso.setup(Store.customer_style(g.id),styles)
 	torso.position = g.pos
 	add_child(torso)
 	bodies[g.id] = {"node":torso,"path":PackedVector3Array(),"target":Vector3.INF,
@@ -84,7 +85,9 @@ func advance(model,dt:float):
 			var yaw := PI if g.mode=="shop" else (0.0 if g.mode=="queue" else PI/2)
 			obj.rotation.y = lerp_angle(obj.rotation.y,yaw,minf(1,dt*10))
 			v.pause += dt
-			if v.pause>0.38 and g.mode!="ready" and (g.mode!="queue" or model.s.queue.front()==id):
+			if v.pause>0.38 and g.mode!="ready" and (g.mode!="queue" or not g.has("queue_wait") or model.s.queue.front()==id):
 				model.arrived(id)
-		obj.pose(dt,not reached,g.mode)
+		var paying:bool = g.mode=="ready" and g.scanned==g.cart.size()
+		if obj.wrist: obj.sync_time(model.s.minutes)
 		obj.position = g.pos
+		obj.pose(dt,not reached,"pay" if paying else g.mode,obj.to_local(goal) if paying else Vector3.ZERO)

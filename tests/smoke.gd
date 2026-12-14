@@ -97,6 +97,23 @@ func _test():
 	game._command("open")
 	face(Vector3(8.7,0,4.35),L.COUNTER+Vector3.UP)
 	check(game.target.get("type")=="till","till interaction")
+	for keyboard in [false,true]:
+		m.s.guests[900] = {"mode":"ready","cart":[{"sku":"corn","price":11},{"sku":"milk","price":12}],"scanned":0,"queue_wait":21.0}
+		m.s.queue.append(900)
+		if keyboard:
+			game._command("save")
+			game._command("continue")
+			m = game.store
+			check(m.queue_remaining()==7 and m.front().cart.size()==2,"restore mid-queue and retain locked prices")
+		var before:int = m.s.cash
+		if keyboard:
+			press(KEY_E)
+		else:
+			click.button_index = MOUSE_BUTTON_LEFT
+			game._input(click)
+		check(m.s.cash==before+23 and m.s.queue.is_empty() and m.s.guests[900].cart.is_empty(),"entire basket via "+("E" if keyboard else "LMB"))
+		m.s.guests.erase(900)
+	m.rng.seed = 920
 	var max_line := 0
 	var visited := 0
 	for i in 7200:

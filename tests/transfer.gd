@@ -1,5 +1,5 @@
 extends SceneTree
-# Run this file once with -- write from the v0.1 project and once from v0.2.
+# Run -- write with the legacy project, copy the test save to this project’s user://, then run without flags.
 const Store = preload("res://src/store.gd")
 const PATH = "user://test-v01-to-v02.sav"
 
@@ -21,7 +21,18 @@ func _initialize():
 			quit(1)
 			return
 		DirAccess.remove_absolute(PATH)
-	var digest := var_to_bytes(s.s).hex_encode().sha256_text()
+	# The old digest covers only the v1 fields. Discard v2 bookkeeping on a copy.
+	var state:Dictionary = s.s.duplicate(true)
+	if state.version==2:
+		if state.basket or state.read or state.stats.campaign or state.stats.advertising:
+			quit(1)
+			return
+		state.version = 1
+		state.erase("basket")
+		state.erase("read")
+		for field in ["ledger","sales","advertising","campaign","legacy","walkouts","abandoned_value"]:
+			state.stats.erase(field)
+	var digest := var_to_bytes(state).hex_encode().sha256_text()
 	print("Transfer ",digest," cash ",s.s.cash," racks ",s.s.racks.size(),
 		" first SKU ",s.s.racks[10].slots[0]," rot ",s.s.racks[10].angles[0],
 		" price ",s.s.prices.bear," remaining ",s.hand().items.size())
