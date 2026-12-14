@@ -85,10 +85,19 @@ func _sync():
 
 func _refresh_locator():
 	var task:Dictionary = ui.locator.item
-	if store.task_active(task): return
-	if task.type in ["box","fill"] and store.hand() and (task.type=="fill" or task.sku==store.hand().items[0]):
-		ui.locator.item = store.facing(store.hand().items[0],player.position)
-		if ui.locator.item: return
+	var teaching:bool = task.get("tutorial",false)
+	if teaching and store.tutorial_step() not in ["pickup","shelf","free_hands"]:
+		ui.locator.clear()
+		return
+	var held:Dictionary = store.hand()
+	# Taking one unit out of a marked case also transfers the marker to the shelf.
+	var unpacked:bool = task.type=="box" and held and held.items[0]==task.sku
+	if store.task_active(task) and not unpacked: return
+	if held and (task.type=="fill" or (task.type=="box" and held.items[0]==task.sku)):
+		ui.locator.item = store.facing(held.items[0],player.position)
+		if ui.locator.item:
+			if teaching: ui.locator.item.tutorial = true
+			return
 		ui.show_notice("Нет места в подходящем ряду. Освободите полку.")
 	ui.locator.clear()
 
@@ -133,9 +142,9 @@ func _command(op:String,a:Variant=null,b:Variant=null):
 		"ui":
 			change(a)
 		"new":
-			_use_store(Store.new(a))
+			_use_store(Store.new(a,b==true))
 			change("play")
-			ui.show_notice("Tab   Планшет       F2   Вид интерфейса")
+			if store.tutorial_step()=="": ui.show_notice("Tab   Планшет       F2   Вид интерфейса")
 		"continue":
 			var saved := Store.new()
 			if saved.restore(save_path):
@@ -147,13 +156,16 @@ func _command(op:String,a:Variant=null,b:Variant=null):
 			get_tree().quit()
 		"unmark":
 			ui.locator.clear()
+			ui.update_hud()
 			ui.tablet.refresh()
 		"locate":
 			if a.type=="fill":
+				var teaching:bool = a.get("tutorial",false)
 				a = store.facing(a.sku,player.position)
 				if not a:
 					ui.show_notice("Нет места в подходящем ряду. Освободите полку.")
 					return
+				if teaching: a.tutorial = true
 			if store.task_active(a):
 				ui.locator.item = a.duplicate()
 				change("play")
@@ -181,7 +193,10 @@ func _command(op:String,a:Variant=null,b:Variant=null):
 			if store.act(op,a,b):
 				if store.s.phase=="report":
 					change("report")
-				elif op in ["open","close","next"]:
+				elif op=="next" and a==true:
+					change("tablet")
+					ui.tablet.go(ui.tablet.BUILD)
+				elif op in ["open","close","next","skip_tutorial"]:
 					change("play")
 				elif ui.screen=="tablet":
 					ui.display("tablet")
@@ -205,7 +220,9 @@ func _input(event:InputEvent):
 				KEY_F2:
 					_command("setting","hud",(int(prefs.hud)+1)%3)
 					ui.show_notice(ui.hud.NAMES[prefs.hud],1.2)
-				KEY_X: ui.locator.clear()
+				KEY_X:
+					ui.locator.clear()
+					ui.update_hud()
 				KEY_E: interact(true)
 				KEY_R: store.act("turn")
 				KEY_SPACE:

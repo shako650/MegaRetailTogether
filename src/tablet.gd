@@ -248,6 +248,7 @@ func _home():
 	_t("День %d   ·   %s" % [model.s.day,Copy.phase(model.s)],51,139,560,35,22,INK)
 	_t(_money(model.s.cash),777,19,329,56,32,INK,true,2)
 	_end_button()
+	_tutorial_card()
 	if model.s.phase=="prep" and model.s.history and model.s.history.back().get("demand",{}).get("stock",{}):
 		_b("Пополнить полки",886,143,222,45,_morning_replenishment,WHITE,INK,17,"MorningStock")
 	for i in ORDER.size():
@@ -267,6 +268,33 @@ func _home():
 		if badge>0:
 			_box(mid+21,490,30,29,"c74738",14,3)
 			_t(str(badge) if badge<100 else "99+",mid+20,489,32,29,14,WHITE,true,1)
+
+func _tutorial_card():
+	var title := ""
+	var caption := ""
+	var callback:Callable
+	match model.tutorial_step():
+		"order":
+			title = "Закажите коробку хлопьев"
+			caption = "К поставщику   ·   "+_money(model.box_cost(Store.TUTORIAL_SKU))
+			callback = _open_product.bind(WEB,Store.TUTORIAL_SKU)
+		"pickup":
+			title = "Заберите коробку со склада"
+			caption = "Порядок → Выкладка"
+			callback = _tutorial_stock
+		"shelf":
+			title = "Поставьте хлопья на полку"
+			caption = "Показать полку"
+			callback = host._cmd.bind("locate",{"type":"fill","sku":Store.TUTORIAL_SKU,"tutorial":true})
+		_:
+			return
+	_box(47,207,396,111,"f7f8f6f7",10)
+	_t(title,65,215,356,38,19,INK,true)
+	_b(caption,65,263,356,40,callback,ACCENT,WHITE,17,"TutorialAction")
+
+func _tutorial_stock():
+	go(CARE)
+	_stocking(true)
 
 func _category(id:int):
 	highlighted_sku = ""
@@ -607,6 +635,15 @@ func _stocking(enabled:bool):
 
 func _care():
 	var tasks:Array = model.supplies() if stocking else model.chores()
+	if stocking and model.tutorial_step()=="pickup":
+		var shipment:Dictionary = model.tutorial_box()
+		if shipment:
+			for i in tasks.size():
+				if tasks[i].id==shipment.id:
+					shipment.tutorial = true
+					tasks.remove_at(i)
+					tasks.push_front(shipment)
+					break
 	var status:Dictionary = model.metrics()
 	_t("Торговый зал",34,88,400,66,29,INK,true)
 	if host.locator.item: _b("Снять метку",504,100,202,45,host._cmd.bind("unmark"),"00000000",JAM,17,"Unmark")

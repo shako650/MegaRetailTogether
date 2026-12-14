@@ -29,6 +29,19 @@ var toast:Panel
 var toast_text:Label
 var ttl := 0.0
 var preferences:Dictionary
+var lesson:Panel
+var lesson_text:Label
+const LESSON_HINTS := {
+	"order":"Tab   ·   Закажите коробку хлопьев",
+	"pickup":"Tab → Порядок → Выкладка",
+	"shelf":"ЛКМ   ·   Поставьте хлопья в свой ряд",
+	"free_hands":"ПКМ   ·   Освободите руки",
+	"open":"Tab   ·   Откройте магазин",
+	"wait":"Дождитесь покупателя. Касса справа от входа",
+	"register_hands":"ПКМ   ·   Освободите руки для расчёта",
+	"checkout":"ЛКМ / E   ·   Обслужите покупателя",
+	"finish":"Tab   ·   Завершите день, когда будете готовы",
+}
 
 func _ready():
 	add_child(root)
@@ -42,6 +55,10 @@ func _ready():
 	locator.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	locator.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	locator.clear()
+	lesson = panel(hud,Rect2(32,151,408,40),NIGHT,5)
+	panel(lesson,Rect2(0,7,3,26),SUN,1)
+	lesson_text = label(lesson,"",Rect2(16,0,380,40),17,MILK)
+	lesson.hide()
 	root.add_child(tablet)
 	toast = panel(root,Rect2(-311,127,622,45),NIGHT,5,0.5)
 	toast_text = label(toast,"",Rect2(0,0,622,45),17,MILK,false,1)
@@ -120,6 +137,7 @@ func _logo(parent:Control,x:float,y:float,sz:float):
 
 func context(hit:Dictionary):
 	hud.focus(model,hit)
+	_show_lesson(hit)
 
 func time_text() -> String:
 	return "День %d     %s" % [model.s.day,Copy.clock(int(model.s.minutes))]
@@ -129,6 +147,18 @@ func status() -> String:
 
 func update_hud():
 	hud.sync(model,preferences.hud)
+	var step:String = model.tutorial_step()
+	var hint:String = LESSON_HINTS.get(step,"")
+	if step=="pickup" and locator.item.get("sku","")==Store.TUTORIAL_SKU:
+		hint = "ЛКМ   ·   Возьмите отмеченную коробку"
+	lesson_text.text = hint
+	lesson.size.x = lesson_text.get_minimum_size().x+32
+	lesson.position.y = [72,151,32][preferences.hud]
+	_show_lesson(hud.target)
+
+func _show_lesson(hit:Dictionary):
+	var at_register:bool = hit.get("type","")=="till" and model.tutorial_step()=="checkout"
+	lesson.visible = not lesson_text.text.is_empty() and not at_register
 
 func show_notice(value:String,duration:=3.2):
 	toast_text.text = value
@@ -197,8 +227,12 @@ func _menu():
 	var saved := FileAccess.file_exists(Store.FILE) or FileAccess.file_exists(Store.LEGACY_FILE)
 	var first := "Продолжить" if saved else "Новая игра"
 	var second := "Новая игра" if saved else "Продолжить"
-	btn(p,first,Rect2(0,327,353,58),_cmd.bind("continue" if saved else "new",false),SUN,INK,21)
-	btn(p,second,Rect2(0,395,353,54),_cmd.bind("new" if saved else "continue",false),"35444e",MILK,19).disabled = not saved
+	var new_game := _cmd.bind("new",false,true)
+	var resume := _cmd.bind("continue")
+	btn(p,first,Rect2(0,327,353,58),resume if saved else new_game,SUN,INK,21).name = "Continue" if saved else "NewGame"
+	var secondary := btn(p,second,Rect2(0,395,353,54),new_game if saved else resume,"35444e",MILK,19)
+	secondary.name = "NewGame" if saved else "Continue"
+	secondary.disabled = not saved
 	btn(p,"Свободная сортировка",Rect2(0,459,353,54),_cmd.bind("new",true),"35444e",MILK,19)
 	btn(p,"Настройки",Rect2(0,533,195,48),_cmd.bind("ui","settings"),"26343f",MILK,17)
 	btn(p,"Выход",Rect2(204,533,149,48),_cmd.bind("quit"),"26343f",MILK,17)
@@ -209,12 +243,17 @@ func _center(w:float,h:float) -> Panel:
 	return panel(modal,Rect2(-w/2,-h/2,w,h),PAPER,27,0.5,0.5,16)
 
 func _pause():
-	var p := _center(476,499)
+	var learning:bool = model.s.stats.has("tutorial")
+	var p := _center(476,563 if learning else 499)
 	label(p,"Пауза",Rect2(42,25,400,58),35,INK,true)
 	label(p,time_text(),Rect2(43,83,400,28),18,DIM)
 	for row in [["Вернуться","ui","play"],["Сохранить игру","save",null],["Настройки","ui","settings"],["В главное меню","ui","menu"],["Выйти из игры","quit",null]]:
 		var y := 134+68*int((p.get_child_count()-2))
 		btn(p,row[0],Rect2(40,y,396,54),_cmd.bind(row[1],row[2]),AQUA if y==134 else LINE)
+
+	if learning:
+		var skip := btn(p,"Пропустить обучение",Rect2(40,474,396,54),_cmd.bind("skip_tutorial"),LINE,INK,17)
+		skip.name = "SkipTutorial"
 
 func _settings():
 	var p := _center(585,643)
@@ -268,7 +307,11 @@ func _summary(p:Control,y:int,w:int):
 		var line := panel(p,Rect2(34,y+51*i,w-68,46),(MILK if i%2==0 else PAPER) if i!=6 else "cfe4dc",3)
 		label(line,rows[i][0],Rect2(19,0,w-104,46),18,INK,i>=5)
 		label(line,str(rows[i][1]),Rect2(19,0,w-104,46),19,INK,true,2)
-	label(p,"Прибыль учитывает себестоимость, рекламу и оплату кассира.",Rect2(36,y+363,w-70,33),15,DIM)
+	var note := "Прибыль учитывает себестоимость, рекламу и оплату кассира."
+	if model.tutorial_step()=="report":
+		note = "Валовая прибыль   ·   Выручка %s − себестоимость %s = %s" % [
+			Copy.rubles(s.revenue),Copy.rubles(s.cost),Copy.rubles(s.revenue-s.cost)]
+	label(p,note,Rect2(36,y+363,w-70,33),15,DIM)
 
 func _report():
 	var p := _center(722,722)
@@ -281,4 +324,9 @@ func _report():
 	label(p,"Не купили, шт.   ·   Нет на полке %d   ·   Выше бюджета %d" % [d.stock,d.price],Rect2(36,503,650,31),17,INK,true)
 	label(p,"Ушли из очереди %d чел.   ·   Оставили корзины на %s" % [stats.get("walkouts",0),Copy.rubles(stats.get("abandoned_value",0))],Rect2(36,539,650,33),17,DIM)
 	label(p,"Касса 2   ·   Чеков %d   ·   Зарплата %s      С торца продано %d шт." % [stats.staff_sales,Copy.rubles(stats.wages),stats.promo_sales],Rect2(36,577,650,33),17,DIM)
-	btn(p,"Следующий день   →",Rect2(35,630,650,60),_cmd.bind("next"),AQUA,INK,21)
+	if model.tutorial_step()=="report":
+		label(p,"Закупки уменьшают баланс. В себестоимость входят проданные товары.",Rect2(36,602,650,25),15,DIM)
+		btn(p,"Развитие со следующего дня",Rect2(35,630,322,60),_cmd.bind("next",true),LINE,INK,17).name = "NextWithUpgrades"
+		btn(p,"Следующий день   →",Rect2(371,630,314,60),_cmd.bind("next"),AQUA,INK,21)
+	else:
+		btn(p,"Следующий день   →",Rect2(35,630,650,60),_cmd.bind("next"),AQUA,INK,21)

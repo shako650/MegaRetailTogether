@@ -5,6 +5,8 @@ const Layout = preload("res://src/layout.gd")
 const ShiftEconomy = preload("res://src/shift_economy.gd")
 const QUEUE_PATIENCE = 28.0
 const QUEUE_WARNING = 9.0
+const FIRST_SHOPPER_PATIENCE = 48.0
+const TUTORIAL_SKU = "corn"
 const Equipment = preload("res://src/equipment.gd")
 const LEGACY_FILE = "user://retail_v1.sav"
 const FILE = "user://retail_v3.sav"
@@ -32,7 +34,7 @@ var goods := Catalog.create()
 var s:Dictionary
 var rng := RandomNumberGenerator.new()
 
-func _init(relax:bool=false):
+func _init(relax:bool=false, teach:bool=false):
 	var prices := {}
 	for sku in goods:
 		prices[sku] = goods[sku].price
@@ -42,6 +44,9 @@ func _init(relax:bool=false):
 		"player":Layout.START,"yaw":0.0,"pitch":-0.09}
 	if relax:
 		s.groups = [0,1,2,3,4]
+	elif teach:
+		# Optional first-day data. Saves from earlier releases have no tutorial.
+		s.stats.tutorial = {"ordered":false,"stocked":false,"shopper":-1,"served":false}
 	for r in 10:
 		_add_rack()
 		for row in Layout.LEVELS:
@@ -52,6 +57,35 @@ func _init(relax:bool=false):
 				_put(r,row*Layout.LANES+col,sku,0)
 	# A starter shipment is part of the starting stock.
 	_floor_add(["lime","corn","pasta","milk","beans","water"],true,Layout.dock_point(5),0)
+
+func tutorial_step() -> String:
+	var progress:Dictionary = s.stats.get("tutorial",{})
+	if progress.is_empty(): return ""
+	match s.phase:
+		"report": return "report"
+		"open","closing":
+			if progress.served: return "finish" if s.phase=="open" else ""
+			if not front().is_empty():
+				return "register_hands" if hand() else "checkout"
+			return "wait" if s.phase=="open" else ""
+	if progress.stocked and progress.ordered: return "open"
+	if not progress.ordered: return "order"
+	var held := hand()
+	if held:
+		return "shelf" if held.items[0]==TUTORIAL_SKU else "free_hands"
+	return "pickup"
+
+func tutorial_box() -> Dictionary:
+	for task in supplies():
+		if task.type=="box" and not task.mixed and task.sku==TUTORIAL_SKU: return task
+	return {}
+
+func _is_tutorial_shopper(guest:Dictionary) -> bool:
+	var progress:Dictionary = s.stats.get("tutorial",{})
+	return not progress.is_empty() and not progress.served and guest.get("id",-2)==progress.shopper
+
+func _patience(guest:Dictionary) -> float:
+	return FIRST_SHOPPER_PATIENCE if _is_tutorial_shopper(guest) else QUEUE_PATIENCE
 
 func _empty_stats() -> Dictionary:
 	return {"revenue":0,"purchases":0,"investment":0,"sold":0,"cost":0,"visits":0,"ledger":[],"sales":{},"campaign":"","advertising":0,"walkouts":0,"abandoned_value":0,"wages":0,"staff_until":0,"staff_sales":0,"promo_sales":0}
@@ -194,6 +228,8 @@ func _deliver(draft:Dictionary) -> bool:
 			contents.append(units)
 	if not _spend(q.total,"purchases"): return false
 	for i in contents.size(): _floor_add(contents[i],true,points[i],0)
+	if s.stats.has("tutorial") and draft.has(TUTORIAL_SKU):
+		s.stats.tutorial.ordered = true
 	_post("Поставка · %d кор." % q.boxes,-q.total,draft)
 	notice.emit("На складе  ·  %d кор." % q.boxes + ("     −%d ₽" % q.total if q.total else ""))
 	return true
@@ -391,6 +427,8 @@ func act(op:String, a:Variant=null, b:Variant=null, actor:int=LOCAL) -> bool:
 		return false
 	var held := hand(actor)
 	match op:
+		"skip_tutorial":
+			if not s.stats.erase("tutorial"): return false
 		"install":
 			if not a is String or not _install(a): return false
 		"stow":
@@ -489,7 +527,10 @@ func act(op:String, a:Variant=null, b:Variant=null, actor:int=LOCAL) -> bool:
 			else:
 				if sku!="" or not accepts(a,held.items[0]):
 					return false
-				_put(a,b,held.items.pop_front(),held.angle)
+				var placed:String = held.items.pop_front()
+				_put(a,b,placed,held.angle)
+				if s.stats.has("tutorial") and placed==TUTORIAL_SKU and rack.labels[b/Layout.LANES]==placed:
+					s.stats.tutorial.stocked = true
 				if held.items.is_empty():
 					s.hands.erase(actor)
 		"open":
@@ -548,7 +589,9 @@ func _settle(guest:Dictionary,automatic:bool):
 	_post("Чек № %d" % s.stats.visits,total)
 	guest.cart.clear()
 	if automatic: s.stats.staff_sales += 1
-	else: s.queue.pop_front()
+	else:
+		s.queue.pop_front()
+		if s.stats.has("tutorial"): s.stats.tutorial.served = true
 	guest.mode = "leave"
 	if not automatic: notice.emit("Оплачено   +%d ₽" % total)
 
@@ -571,10 +614,10 @@ func cart_total(g:Dictionary) -> int:
 	return total
 
 func queue_remaining() -> float:
-	var remaining := QUEUE_PATIENCE
+	var remaining := QUEUE_PATIENCE if s.queue.is_empty() else INF
 	for id in s.queue:
 		var g:Dictionary = s.guests[id]
-		remaining = minf(remaining, QUEUE_PATIENCE-float(g.get("queue_wait",0.0)))
+		remaining = minf(remaining, _patience(g)-float(g.get("queue_wait",0.0)))
 	return maxf(0.0,remaining)
 
 # A shopper owns its basket until payment or abandonment. Return each unit
@@ -612,7 +655,7 @@ func _advance_queue(dt:float):
 		var g:Dictionary = s.guests[id]
 		if not g.has("queue_wait") and g.mode!="ready": continue
 		g.queue_wait = float(g.get("queue_wait",0.0)) + dt
-		if g.queue_wait<QUEUE_PATIENCE: continue
+		if g.queue_wait<_patience(g): continue
 		s.stats.walkouts = int(s.stats.get("walkouts",0))+1
 		s.stats.abandoned_value = int(s.stats.get("abandoned_value",0))+cart_total(g)
 		_return_basket(g.cart)
@@ -656,9 +699,13 @@ func _assist_queue():
 	if s.queue.size()<2 or not staffed(): return
 	for g in s.guests.values():
 		if g.mode in ["staff","paying"]: return
-	var id:int = s.queue.pop_at(1)
-	s.guests[id].mode = "staff"
-	changed.emit()
+	for i in range(1,s.queue.size()):
+		var id:int = s.queue[i]
+		if _is_tutorial_shopper(s.guests[id]): continue
+		s.queue.remove_at(i)
+		s.guests[id].mode = "staff"
+		changed.emit()
+		return
 
 func tick(dt:float):
 	if s.phase in ["open","closing"]:
@@ -689,6 +736,8 @@ func tick(dt:float):
 				s.guests[id] = {"id":id,"pos":Layout.ENTRANCE,"mode":"enter","cart":[],
 					"goal":rng.randi_range(1,3),"scanned":0,"rack":0,"slot":0,
 					"mess":rng.randf()<0.31,"target":Vector3(2,0,7.3)}
+				if s.stats.has("tutorial") and s.stats.tutorial.shopper==-1:
+					s.stats.tutorial.shopper = id
 				if customer_style(id)==WATCH_STYLE:
 					s.guests[id].goal = BREAKFAST.size()
 				changed.emit()
@@ -700,6 +749,13 @@ func tick(dt:float):
 # from v0.2 have no plan and receive one for the remaining items on next choice.
 func _ensure_plan(g:Dictionary):
 	if not g.has("wants"):
+		# Offer one predictable transaction using the ordinary shelf and price rules.
+		if _is_tutorial_shopper(g) and s.prices[TUTORIAL_SKU]<=goods[TUTORIAL_SKU].price:
+			if inventory_counts()[TUTORIAL_SKU].correct>0:
+				g.wants = [{"sku":TUTORIAL_SKU,"limit":goods[TUTORIAL_SKU].price}]
+				g.want_index = 0
+				g.mess = false
+				return
 		g.wants = ShiftEconomy.make_plan(goods,s.groups,int(s.day),maxi(0,int(g.goal)-g.cart.size()),rng)
 		g.want_index = 0
 		if customer_style(g.id)==WATCH_STYLE:
@@ -757,7 +813,7 @@ func _choose(g:Dictionary):
 		return
 	if g.cart.is_empty():
 		g.mode = "leave"
-	elif staffed() and not s.guests.values().any(func(v): return v.mode in ["staff","paying"]):
+	elif staffed() and not _is_tutorial_shopper(g) and not s.guests.values().any(func(v): return v.mode in ["staff","paying"]):
 		g.mode = "staff"
 	else:
 		s.queue.append(g.id)
