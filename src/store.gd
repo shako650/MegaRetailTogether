@@ -1039,7 +1039,9 @@ func restore(path:String=FILE) -> bool:
 		data.cart_pos = Layout.CART_START
 		for sku in ["tea","pink","latte"]: data.prices[sku] = goods[sku].price
 	if data.get("version")==3: data.version = 4
-	if data.get("version")!=4 or not data.has_all(s.keys()):
+	# A live store may already have cleaning data, while an older save has none.
+	var required := s.keys().filter(func(key): return key not in ["cardboard","cardboard_next","dirty_till"])
+	if data.get("version")!=4 or not data.has_all(required):
 		return false
 	if data.cash<0 or data.racks.size()<10 or data.racks.size()>Layout.RACKS.size():
 		return false
