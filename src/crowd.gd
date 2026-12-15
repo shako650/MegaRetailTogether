@@ -8,6 +8,24 @@ signal footstep(node:Node3D)
 
 var bodies := {}
 var styles := {}
+var products := {}
+var basket_mesh:Mesh
+
+func _basket() -> Mesh:
+	if basket_mesh: return basket_mesh
+	var k := preload("res://src/mesh_kit.gd").new()
+	var berry := "913849"
+	k.box(Vector3(0,-0.23,0),Vector3(0.28,0.024,0.39),berry)
+	for side in [-1,1]:
+		for i in 4:
+			k.box(Vector3(0,-0.21+0.048*i,0.19*side),Vector3(0.28,0.029,0.014),berry)
+			k.box(Vector3(0.134*side,-0.21+0.048*i,0),Vector3(0.014,0.029,0.39),berry)
+		for j in 6:
+			k.box(Vector3(0.134*side,-0.14,(j-2.5)*0.074),Vector3(0.015,0.17,0.012),berry)
+			k.box(Vector3((j-2.5)*0.051,-0.14,0.19*side),Vector3(0.012,0.17,0.015),berry)
+		k.box(Vector3(0.065*side,-0.037,0),Vector3(0.154,0.015,0.017),"343839",Vector3(0,0,-side*0.48))
+	basket_mesh = k.bake()
+	return basket_mesh
 
 var recoveries := 0
 
@@ -48,6 +66,17 @@ func rebuild(up:Dictionary,free_sites:Array=[],grid:Dictionary={}):
 func _spawn(g:Dictionary):
 	var torso := Shopper.new()
 	torso.setup(g.get("style",Store.customer_style(g.id)),styles)
+	if torso.style_id not in [6,7]:
+		var basket := MeshInstance3D.new()
+		basket.name = "Basket"
+		basket.mesh = _basket()
+		torso.add_child(basket)
+		for index in 4:
+			var pack := MeshInstance3D.new()
+			pack.position = Vector3(0.122*(index%2)-0.061,-0.215,0.18*(index/2)-0.09)
+			pack.scale = Vector3(0.38,0.58,0.46)
+			pack.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			basket.add_child(pack)
 	torso.position = g.pos
 	add_child(torso)
 	bodies[g.id] = {"node":torso,"path":PackedVector3Array(),"target":Vector3.INF,
@@ -105,4 +134,15 @@ func advance(model,dt:float):
 		obj.position = g.pos
 		var previous := floori(obj.phase*10.4/PI)
 		obj.pose(dt,not reached,"pay" if paying else g.mode,obj.to_local(goal) if paying else Vector3.ZERO)
+		var basket := obj.get_node_or_null("Basket") as MeshInstance3D
+		if basket:
+			var count:int = g.cart.size()
+			if basket.get_meta("units",-1)!=count:
+				basket.set_meta("units",count)
+				for index in 4:
+					var item:MeshInstance3D = basket.get_child(index)
+					item.mesh = products.get(g.cart[index].sku) if index<count else null
+			obj.arms[0].rotation = Vector3(-0.11+0.04*sin(obj.phase),0,-0.29)
+			obj.arms[0].get_child(0).rotation.x = -0.07
+			basket.position = obj.to_local(obj.arms[0].get_child(0).to_global(Vector3(0,-0.34,0)))
 		if not reached and previous!=floori(obj.phase*10.4/PI): footstep.emit(obj)

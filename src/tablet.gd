@@ -40,6 +40,7 @@ var history_index := 0
 var counts:Dictionary
 var quote:Dictionary
 var bills := false
+var trends := false
 var local_page := false
 var layout_site := -1
 var stocking := false
@@ -168,6 +169,7 @@ func _signed(n:int) -> String:
 	return ("+" if n>0 else "")+_money(n)
 
 func go(index:int):
+	trends = false
 	bills = false
 	local_page = false
 	layout_site = -1
@@ -191,6 +193,7 @@ func go(index:int):
 func back():
 	if page==HOME: host._cmd("ui","play")
 	elif page==BANK and bills: _toggle_bills()
+	elif local_page and trends: _trends(false)
 	elif local_page: go(HOME)
 	elif page==BUILD and build_section==3: _section(0)
 	elif cart: _cart(false)
@@ -365,7 +368,11 @@ func _qty(sku:String,n:int):
 
 func _warehouse():
 	_box(27,91,1098,53,"e5eeef",12)
-	_t("Оптовая база",48,91,259,53,21,INK,true)
+	var provider:int = model.s.business.get("supplier",0)
+	_t(Store.Market.SUPPLIERS[provider],48,91,234,53,21,INK,true)
+	if not cart and not model.s.relax:
+		var lock:bool = model.s.phase!="prep" or model.s.stats.purchases>0
+		_b("До завтра" if lock else "Сменить поставщика",290,95,243,45,host._cmd.bind("supplier",(provider+1)%3),WHITE,ACCENT,17,"Supplier").disabled = lock
 	if not cart:
 		_b("Собрать по остаткам",551,95,267,45,_suggest,WHITE,ACCENT,17,"Suggest")
 	else:
@@ -386,11 +393,11 @@ func _warehouse():
 			_t("%d  /  %d" % [counts[sku].shelf,counts[sku].reserve],588,y,130,64,18,INK,false,1)
 			var change:int = model.supply_price(sku)-model.goods[sku].cost
 			if change and not model.s.relax:
-				_t("−6 ₽" if change<0 else "+6 ₽",740,y,63,64,15,ACCENT if change<0 else JAM,true,2)
+				_t(_signed(6*change),740,y,63,64,15,ACCENT if change<0 else JAM,true,2)
 			_t(_money(model.box_cost(sku)),804,y,93,64,19,INK,true,2)
 			_quantity(sku,961,y+11)
 			i += 1
-		_t("В свободной сортировке все поставки бесплатны." if model.s.relax else model.shift_forecast()+"   ·   Изменение к базовой цене за коробку. От 3 коробок ещё −6 ₽ за каждую.",296,587,808,40,16,MUTED)
+		_t("В свободной сортировке все поставки бесплатны." if model.s.relax else Store.Market.TERMS[provider]+" за коробку   ·   От трёх одинаковых ещё −6 ₽ за каждую",296,587,808,40,16,MUTED)
 	_box(28,531,235,96,"f5ebd8",12)
 	_t("Сборная  ·  8 шт.  ·  "+_money(model.box_cost("mix")),32,533,225,37,16,INK,true,1)
 	_quantity("mix",70,575)
@@ -442,9 +449,9 @@ func _buy():
 
 func _price():
 	_t("Розничные цены",32,87,440,64,28,INK,true)
-	_t("Цена в корзине покупателя уже зафиксирована.",489,88,622,64,17,MUTED,false,2)
+	_t("Цена «У дома» указана рядом с закупочной. Акции действуют до закрытия.",392,88,720,64,17,MUTED,false,2)
 	if not _categories(): return
-	for col in [["Товар",295,173],["Закупка",566,116],["Обычная цена",712,173],["Маржа",904,80],["До закрытия",985,128]]:
+	for col in [["Товар",295,173],["Закупка / сосед",549,150],["Обычная цена",712,173],["Маржа",904,80],["Акции",985,128]]:
 		_t(col[0],col[1],162,col[2],40,16,MUTED,false,0 if col[1]==295 else 1)
 	var i := 0
 	for sku in _items():
@@ -454,15 +461,19 @@ func _price():
 		var price:int = model.s.prices[sku]
 		var cost:int = model.supply_price(sku)
 		var sale:int = model.retail(sku)
-		_t(_money(cost),570,y,102,64,18,INK,false,1)
+		var rival := Store.Market.rival(model.s.day,sku,model.goods[sku].price)
+		_t(_money(cost)+"  /  "+_money(rival),552,y,146,64,17,INK,false,1)
+		var pair:bool = model.s.stats.get("pairs",{}).has(sku)
+		var margin:int = sale-cost*(2 if pair else 1)
 		_b("−",705,y+11,43,42,host._cmd.bind("price",sku,price-1),SOFT,INK,23,"Down_"+sku).disabled = price<=1
 		_t(_money(price),749,y,100,64,19,INK,true,1)
 		_b("+",850,y+11,43,42,host._cmd.bind("price",sku,price+1),SOFT,INK,22,"Up_"+sku).disabled = price>=model.goods[sku].price*3
-		_t(_signed(sale-cost),900,y,86,64,17,ACCENT if sale>cost else JAM,true,1)
+		_t(_signed(margin),900,y,86,64,17,ACCENT if margin>0 else JAM,true,1)
 		var active:bool = model.s.stats.get("deals",{}).has(sku)
-		_b(_money(sale)+"   ×" if active else "−20 %",991,y+11,115,42,host._cmd.bind("deal",sku),JAM if active else SOFT,WHITE if active else INK,17,"Deal_"+sku).disabled = price<=1 or model.s.relax or model.s.phase=="closing"
+		_b(_money(sale) if active else "−20%",986,y+11,65,42,host._cmd.bind("deal",sku),JAM if active else SOFT,WHITE if active else INK,17,"Deal_"+sku).disabled = price<=1 or model.s.relax or model.s.phase=="closing"
+		_b("1+1",1056,y+11,58,42,host._cmd.bind("pair",sku),JAM if pair else SOFT,WHITE if pair else INK,17,"Pair_"+sku).disabled = model.s.relax or model.s.phase=="closing"
 		i += 1
-	_t("Скидка действует на весь товар до закрытия. Маржа по сегодняшней закупке.",294,586,820,40,17,MUTED)
+	_t("1+1   ·   Вторая упаковка из того же ряда в подарок. Маржа показана за пару.",294,586,820,40,16,MUTED)
 
 func _section(section:int):
 	layout_site = -1
@@ -860,6 +871,7 @@ func _wallpaper(index:int):
 	go(HOME)
 
 func _open_district():
+	trends = false
 	offset = 0
 	page = REPORT
 	local_page = true
@@ -867,7 +879,11 @@ func _open_district():
 
 func _district():
 	var s:Dictionary = model.s
+	if trends:
+		_market()
+		return
 	_t("Сегодня в районе",35,88,397,62,28,INK,true)
+	_b("Спрос и прибыль",437,96,274,45,_trends.bind(true),ACCENT,WHITE,17,"Trends")
 	_t("Репутация   %d / 100" % model.reputation(),793,94,320,46,20,ACCENT,true,2)
 	for i in 2:
 		var day:int = s.day+i
@@ -1051,3 +1067,45 @@ func _interior():
 	_t("Второй ряд",54,519,570,41,20,INK,true)
 	_t("Вдвое больше мест. За каждой упаковкой можно поставить такую же.",54,561,766,38,16,MUTED)
 	_b("Установлен" if b.deep else ("Установить" if model.s.relax else "Установить   ·   185 ₽"),810,540,281,47,host._cmd.bind("deep"),ACCENT,WHITE,17,"Deep").disabled = b.deep or model.s.phase!="prep"
+
+func _trends(value:bool):
+	trends = value
+	refresh()
+
+func _market():
+	var s:Dictionary = model.s
+	_t("Спрос и прибыль",35,88,434,62,27,INK,true)
+	_b("К району",905,98,208,42,_trends.bind(false),SOFT,ACCENT,17,"ToDistrict")
+	_box(34,156,515,452,WHITE,13)
+	_box(564,156,550,452,WHITE,13)
+	_t(Store.Market.SEASONS[Store.Market.season(s.day)]+"   ·   "+District.weekday(s.day),57,169,468,49,22,INK,true)
+	_t("Поток относительно обычного для этого дня",57,217,465,35,16,MUTED)
+	for i in 3:
+		var minute:int = [540,630,1020][i]
+		var y := 260+i*49
+		var sku := Store.Market.favorite(s.day,minute)
+		_t(["09:00 – 10:30","10:30 – 17:00","17:00 – 19:00"][i],57,y,151,46,16,INK)
+		_t("%d %%" % roundi(Store.Market.rush(s.day,minute)*100),203,y,80,46,17,ACCENT,true)
+		_t(model.goods[sku].title if s.day>1 else "Обычный спрос",279,y,253,46,16,INK)
+	_t("С другого конца улицы",57,425,464,48,20,INK,true)
+	_t("Со второго дня часть гостей сравнивает цены",57,476,470,34,16,MUTED)
+	_t("с магазином «У дома». Разницу в 1 ₽ прощают.",57,507,470,33,16,MUTED)
+	_b("Сравнить цены",57,550,462,40,go.bind(PRICES),SOFT,ACCENT,17,"Compare")
+	_t("Прибыль за последние 7 смен",588,169,487,49,22,INK,true)
+	var rows:Array = s.history.slice(maxi(0,s.history.size()-7))
+	var peak := 1
+	for row in rows: peak = maxi(peak,absi(model.operating_profit(row)))
+	_box(592,319,489,2,LINE)
+	if not rows: _t("После первой смены здесь появится график.",585,245,506,46,17,MUTED,false,1)
+	for i in rows.size():
+		var p:int = model.operating_profit(rows[i])
+		var h := roundi(69.0*absf(p)/peak)
+		var x := 594+i*70
+		_box(x+15,319-h if p>0 else 321,34,maxi(1,h),ACCENT if p>=0 else JAM,4)
+		_t(str(p),x-1,286-h if p>0 else 322+h,66,33,15,INK,true,1)
+		_t("Д"+str(rows[i].day),x,419,62,32,14,MUTED,false,1)
+	_t("Самообслуживание",590,460,470,43,20,INK,true)
+	_t("Касса 2 работает и без сотрудника. Кассир быстрее.",590,505,502,33,16,MUTED)
+	var owned:bool = s.business.get("selfpay",false)
+	var title := "Установлено" if owned else ("Нужна вторая касса" if not s.upgrades.has("till") else ("Установить бесплатно" if s.relax else "Установить   ·   380 ₽"))
+	_b(title,590,550,496,40,host._cmd.bind("selfpay"),ACCENT,WHITE,17,"SelfPay").disabled = owned or not s.upgrades.has("till") or s.phase!="prep"

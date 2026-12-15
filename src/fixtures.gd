@@ -188,8 +188,8 @@ func sync(model):
 	for key in ["wing","cart","door","sales","reserve","bays","till"]: _toggle(key,up.has(key))
 	_toggle("shutter",not up.has("door"))
 	_toggle("partition",not (up.has("sales") or up.has("reserve")))
-	staff.visible = model.staffed() or model.s.guests.values().any(func(g): return g.mode=="paying")
-	till_sign.text = "ОТКРЫТА" if staff.visible else "ЗАКРЫТА"
+	staff.visible = model.staffed() or model.s.guests.values().any(func(g): return g.mode=="paying" and not g.get("selfpay",false))
+	till_sign.text = "ОТКРЫТА" if staff.visible else ("САМОКАССА" if model.auxiliary() else "ЗАКРЫТА")
 	cart.position = model.s.cart_pos+Vector3.UP*0.56
 	for id in labels.size():
 		if not Equipment.bay_allowed(up,id): continue

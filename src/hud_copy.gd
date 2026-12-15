@@ -51,7 +51,7 @@ static func describe(model,hit:Dictionary) -> Dictionary:
 		"second":
 			if not h:
 				title = "Касса 2"
-				meta = "Кассир до "+clock(model.s.stats.staff_until) if model.staffed() else "Наём через планшет · Развитие"
+				meta = "Кассир до "+clock(model.s.stats.staff_until) if model.staffed() else ("Самообслуживание" if model.auxiliary() else "Наём через планшет · Развитие")
 		"pushing":
 			title = "Грузовая тележка"
 			actions = [["E","Оставить здесь"]]
@@ -78,18 +78,24 @@ static func describe(model,hit:Dictionary) -> Dictionary:
 				actions = [["ЛКМ","Взять коробку"],["E","Достать товар"]]
 			else:
 				actions = [["ЛКМ","Поднять"]]
+		"pinned":
+			title = model.goods[model.s.racks[hit.id].labels[Layout.row_of(hit.slot)]].title
+			meta = "Закреплённый ценник"
+			actions = [["F","Открепить"]]
 		"rack":
 			var rack:Dictionary = model.s.racks[hit.id]
 			var sku:String = h.items[0] if h else rack.slots[hit.slot]
 			var label:String = rack.labels[Layout.row_of(hit.slot)]
 			title = model.goods[sku].title
 			meta = rubles(model.retail(sku)) + ("   ·   "+meta if box else "")
+			if model.s.stats.get("pairs",{}).has(sku): meta = "Два по цене одного   ·   "+meta
 			if model.s.stats.get("deals",{}).has(sku): meta = "Акция   ·   "+meta
 			if label!="" and label!=sku:
 				alert = "На этой полке — "+model.goods[label].title.to_lower()
 			actions = [["ЛКМ",("Удерживать для ряда" if box else "Выложить") if h else "Взять"]]
 			if not h:
 				actions.append(["R","Выровнять ряд"])
+				actions.append(["F","Открепить" if rack.get("pins",{}).has(Layout.row_of(hit.slot)) else "Ценник"])
 				if model.s.phase=="prep" and model.site_of(hit.id) in Layout.MOVABLE: actions.append(["G","Перенести"])
 				var date:int = rack.get("dates",{}).get(hit.slot,0)
 				if date: meta += "   ·   "+("Последний день" if date==model.s.day else "До конца дня %d" % date)

@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Market = preload("res://src/market.gd")
 const Business = preload("res://src/business.gd")
 const District = preload("res://src/district.gd")
 const Fresh = preload("res://src/freshness.gd")
@@ -134,7 +135,7 @@ func _remove(r:int,slot:int):
 	var row := Layout.row_of(slot)
 	for i in row_slots(row):
 		if rack.slots[i]!="": return
-	rack.labels[row] = ""
+	if not rack.get("pins",{}).has(row): rack.labels[row] = ""
 
 func _floor_add(items:Array,box:bool,at:Vector3,angle:int,costs:Array=[],dates:Array=[]):
 	var id:int = s.next
@@ -207,7 +208,8 @@ func _mixed_items(pool:Array) -> Array:
 	return result
 
 func supply_price(sku:String) -> int:
-	return goods[sku].cost+District.supply_change(s.day,goods.keys().find(sku))
+	var shift := Market.supplier_delta(s.business.get("supplier",0),goods[sku].group)
+	return maxi(2,goods[sku].cost+District.supply_change(s.day,goods.keys().find(sku))+shift)
 
 func retail(sku:String) -> int:
 	var price:int = s.prices[sku]
@@ -492,6 +494,9 @@ func hire_cost() -> int:
 	var minutes := minf(Equipment.HOURS*60,CLOSE_AT-s.minutes)
 	return ceili(minutes*Equipment.WAGE/(Equipment.HOURS*60.0))
 
+func auxiliary() -> bool:
+	return staffed() or (s.phase=="open" and s.business.get("selfpay",false) and s.upgrades.has("till"))
+
 func staffed() -> bool:
 	return s.phase=="open" and s.minutes>=s.stats.get("staff_start",0) and s.minutes<s.stats.staff_until
 
@@ -510,6 +515,31 @@ func act(op:String, a:Variant=null, b:Variant=null, actor:int=LOCAL) -> bool:
 		return false
 	var held := hand(actor)
 	match op:
+		"pin":
+			if held or not a is int or not b is int or a<0 or a>=s.racks.size() or b<0 or b>=4: return false
+			var rack:Dictionary = s.racks[a]
+			if rack.labels[b]=="": return false
+			if not rack.has("pins"): rack.pins = {}
+			if rack.pins.erase(b):
+				if row_slots(b).all(func(i): return rack.slots[i]==""): rack.labels[b] = ""
+				notice.emit("Ценник откреплён")
+			else:
+				rack.pins[b] = true
+				notice.emit("Ценник закреплён")
+		"selfpay":
+			if s.phase!="prep" or not s.upgrades.has("till") or s.business.get("selfpay",false): return false
+			if not _spend(380,"investment"): return false
+			s.business.selfpay = true
+			_post("Модуль самообслуживания",-380)
+		"supplier":
+			if not a is int or a not in [0,1,2] or s.relax or s.phase!="prep" or s.stats.purchases>0: return false
+			s.business.supplier = a
+		"pair":
+			if not a is String or not goods.has(a) or not available(a) or s.relax or s.phase not in ["prep","open"]: return false
+			if not s.stats.has("pairs"): s.stats.pairs = {}
+			if not s.stats.pairs.erase(a):
+				s.stats.pairs[a] = true
+				s.stats.get("deals",{}).erase(a)
 		"restock":
 			var suggested := restock_draft()
 			if suggested==s.basket:
@@ -609,6 +639,7 @@ func act(op:String, a:Variant=null, b:Variant=null, actor:int=LOCAL) -> bool:
 			if not s.stats.has("deals"): s.stats.deals = {}
 			if not s.stats.deals.erase(a):
 				s.stats.deals[a] = true
+				s.stats.get("pairs",{}).erase(a)
 		"price":
 			if not goods.has(a) or goods[a].group not in s.groups or not b is int or b<1 or b>goods[a].price*3:
 				return false
@@ -740,6 +771,7 @@ func _settle(guest:Dictionary,automatic:bool):
 	s.stats.visits += 1
 	s.stats.sold += guest.cart.size()
 	for line in guest.cart:
+		if line.get("gift",false): s.stats.gifts = s.stats.get("gifts",0)+1
 		if line.get("promo",false): s.stats.promo_sales += 1
 		var cost:int = line.get("cost",goods[line.sku].cost)
 		s.stats.cost += cost
@@ -750,7 +782,9 @@ func _settle(guest:Dictionary,automatic:bool):
 		sales[line.sku].cost += cost
 	_post("Чек № %d" % s.stats.visits,total)
 	guest.cart.clear()
-	if automatic: s.stats.staff_sales += 1
+	if automatic:
+		if guest.get("selfpay",false): s.stats.self_sales = s.stats.get("self_sales",0)+1
+		else: s.stats.staff_sales += 1
 	else:
 		s.queue.pop_front()
 		s.dirty_till = true
@@ -879,7 +913,7 @@ func _finish():
 
 func _assist_queue():
 	# Keep the customer's current transaction at till 1 intact.
-	if s.queue.size()<2 or not staffed(): return
+	if s.queue.size()<2 or not auxiliary(): return
 	for g in s.guests.values():
 		if g.mode in ["staff","paying"]: return
 	for i in range(1,s.queue.size()):
@@ -900,7 +934,7 @@ func tick(dt:float):
 				if guest.service<=0:
 					_settle(guest,true)
 					changed.emit()
-			elif guest.mode=="staff" and not staffed():
+			elif guest.mode=="staff" and not auxiliary():
 				guest.mode = "queue"
 				s.queue.append(guest.id)
 				changed.emit()
@@ -914,7 +948,7 @@ func tick(dt:float):
 		else:
 			s.delay -= dt
 			if s.delay<=0 and s.guests.size()<MAX_GUESTS:
-				s.delay = rng.randf_range(8,14)/District.traffic(s.day,reputation())
+				s.delay = rng.randf_range(8,14)/District.traffic(s.day,reputation())/Market.rush(s.day,s.minutes)
 				var id:int = s.next
 				s.next += 1
 				s.guests[id] = {"id":id,"pos":Layout.ENTRANCE,"mode":"enter","cart":[],
@@ -958,8 +992,16 @@ func _ensure_plan(g:Dictionary):
 			if inventory_counts()[sku].correct>0 and rng.randf()<0.45:
 				g.wants[0] = {"sku":sku,"limit":roundi(goods[sku].price*1.28),"advertised":true}
 
-		if g.wants and s.stats.get("deals",{}) and not g.wants[0].get("advertised",false) and rng.randf()<0.4:
-			var choices:Array = s.stats.deals.keys()
+		if s.day>1 and g.wants and g.has("style"):
+			var favorite := Market.favorite(s.day,s.minutes)
+			if not g.wants[0].get("advertised",false) and available(favorite) and rng.randf()<0.42:
+				g.wants[0] = {"sku":favorite,"limit":goods[favorite].price+2}
+			if g.id%3==0:
+				for wish in g.wants:
+					var other := Market.rival(s.day,wish.sku,goods[wish.sku].price)
+					wish.limit = mini(wish.limit,other+1)
+		var choices:Array = s.stats.get("deals",{}).keys()+s.stats.get("pairs",{}).keys()
+		if g.wants and choices and not g.wants[0].get("advertised",false) and rng.randf()<0.4:
 			var offer:String = choices[rng.randi_range(0,choices.size()-1)]
 			if inventory_counts()[offer].correct>0:
 				g.wants[0] = {"sku":offer,"limit":goods[offer].price}
@@ -1015,7 +1057,7 @@ func _choose(g:Dictionary):
 		return
 	if g.cart.is_empty():
 		g.mode = "leave"
-	elif staffed() and not _is_tutorial_shopper(g) and not s.guests.values().any(func(v): return v.mode in ["staff","paying"]):
+	elif auxiliary() and not _is_tutorial_shopper(g) and not s.guests.values().any(func(v): return v.mode in ["staff","paying"]):
 		g.mode = "staff"
 	else:
 		s.queue.append(g.id)
@@ -1064,11 +1106,14 @@ func arrived(id:int):
 						# When misplaced, retry the same wish with mess already cleared.
 						if not misplaced:
 							g.cart.append({"sku":sku,"price":retail(sku),"cost":cost,"date":date,"promo":site_of(g.rack)==Layout.PROMO})
+							_pair_gift(g,sku)
+							_pull_forward(g.rack,Layout.row_of(g.slot))
 							_retire_request(g,sku,"picked")
 			_choose(g)
 		"staff":
 			g.mode = "paying"
-			g.service = 1.1 if s.business.trained.has("cashier") else 1.8
+			g.selfpay = not staffed()
+			g.service = 3.0+g.cart.size()*0.9 if g.selfpay else (1.1 if s.business.trained.has("cashier") else 1.8)
 		"queue":
 			if not g.has("queue_wait"): g.queue_wait = 0.0
 			if s.queue.front()==id:
@@ -1078,6 +1123,28 @@ func arrived(id:int):
 		"leave":
 			s.guests.erase(id)
 	changed.emit()
+
+func _pull_forward(r:int,row:int):
+	if not s.business.deep: return
+	var rack:Dictionary = s.racks[r]
+	for i in range(row*6,row*6+6):
+		var back := i+Layout.CAPACITY
+		if rack.slots[i]!="" or rack.slots[back]=="": continue
+		_put(r,i,rack.slots[back],rack.angles[back],rack.get("costs",{}).get(back,-1),rack.get("dates",{}).get(back,0))
+		_remove(r,back)
+
+func _pair_gift(g:Dictionary,sku:String):
+	if not s.stats.get("pairs",{}).has(sku): return
+	var rack:Dictionary = s.racks[g.rack]
+	var pick := -1
+	for slot in row_slots(Layout.row_of(g.slot)):
+		if rack.slots[slot]!=sku: continue
+		var dates:Dictionary = rack.get("dates",{})
+		if pick<0 or dates.get(slot,0)<dates.get(pick,0): pick = slot
+	if pick<0: return
+	g.cart.append({"sku":sku,"price":0,"gift":true,"date":rack.get("dates",{}).get(pick,0),
+		"cost":rack.get("costs",{}).get(pick,goods[sku].cost)})
+	_remove(g.rack,pick)
 
 func _misplace(g:Dictionary,sku:String,cost:int,date:int) -> bool:
 	var rack:Dictionary = s.racks[g.rack]
@@ -1183,6 +1250,8 @@ func restore(path:String=FILE) -> bool:
 			if not data.prices.has(sku): data.prices[sku] = goods[sku].price
 		data.version = 6
 	if not Business.valid(data): return false
+	if data.business.get("supplier",0) not in [0,1,2]: return false
+	if data.business.get("selfpay",false) and not data.upgrades.has("till"): return false
 	for rack in data.racks:
 		var expected := Layout.CAPACITY*(2 if data.business.deep else 1)
 		if rack.slots.size()!=expected or rack.angles.size()!=expected: return false

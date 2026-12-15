@@ -46,6 +46,11 @@ func _capture():
 	if game.ui.tablet.slide and game.ui.tablet.slide.is_running(): game.ui.tablet.slide.custom_step(1)
 	await process_frame
 	await photo("tablet")
+	game.ui.tablet._open_district()
+	game.ui.tablet._trends(true)
+	await photo("market")
+	game.ui.tablet.go(game.ui.tablet.WEB)
+	await photo("suppliers")
 	game.ui._tab(1)
 	await photo("price")
 	game.ui._tab(2)
@@ -66,6 +71,7 @@ func _capture():
 	m.act("lift",2)
 	game.inventory.animate(0.25,0)
 	face(Vector3(-7.05,0,3.54),L.slot_point(0,4)+Vector3.UP*0.154)
+	await create_timer(0.42).timeout
 	await photo("stock")
 	m.act("drop",Vector3(1,0,-10))
 	var nav:RID = game.get_world_3d().navigation_map
@@ -98,6 +104,12 @@ func _capture():
 		if m.s.phase=="report": break
 	game.ui.toast.hide()
 	await photo("report")
+	game._command("next")
+	game.change("tablet")
+	if game.ui.tablet.slide: game.ui.tablet.slide.custom_step(1)
+	game.ui.tablet._open_district()
+	game.ui.tablet._trends(true)
+	await photo("daytwo")
 	fill(["cup","wash","robot","bear","pot","glass","duck","car"])
 	await photo("departments")
 	face(Vector3(0.7,0,-4.2),Vector3(0.7,1.24,-7.12))

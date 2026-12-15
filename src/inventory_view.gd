@@ -9,6 +9,7 @@ var floor_items := {}
 var cartons := {}
 var cardboard_mesh:Mesh
 var counter_items := []
+var unpacked := []
 var in_hand := MeshInstance3D.new()
 var frame := MeshInstance3D.new()
 var ghost := MeshInstance3D.new()
@@ -56,7 +57,7 @@ func setup(camera:Camera3D,goods:Dictionary):
 		obj.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		obj.hide()
 		add_child(obj)
-	for i in 4:
+	for i in 8:
 		var obj := MeshInstance3D.new()
 		add_child(obj)
 		counter_items.append(obj)
@@ -134,7 +135,12 @@ func sync(model,world):
 				trays[model.goods[code].group].append(Transform3D(Basis.IDENTITY,model.site_at(model.site_of(i))+Vector3.UP*(L.BASE+row*L.PITCH)))
 			var tag:Label3D = world.price_tags[model.site_of(i)*4+row]
 			tag.text = "%d ₽" % model.retail(code) if code!="" else "—"
-			tag.modulate = Color("ac2732" if model.s.stats.get("deals",{}).has(code) else "121b1f")
+			var pair:bool = model.s.stats.get("pairs",{}).has(code)
+			tag.modulate = Color("ac2732" if pair or model.s.stats.get("deals",{}).has(code) else ("236957" if rack.get("pins",{}).has(row) else "121b1f"))
+			if pair:
+				tag.text = "1+1 "+tag.text
+				tag.scale.x = 0.63
+			else: tag.scale.x = 1.0
 		for j in model.capacity():
 			var sku:String = rack.slots[j]
 			if sku!="":
@@ -178,11 +184,15 @@ func sync(model,world):
 		for lid in lids: lid.queue_free()
 		lids.clear()
 	elif not lids: _open_box()
+	for i in unpacked.size():
+		var unit:MeshInstance3D = unpacked[i]
+		unit.visible = h.get("box",false) and i<h.items.size()
+		if unit.visible: unit.mesh = products.meshes[h.items[i]]
 	in_hand.visible = not h.is_empty()
 	if in_hand.visible:
-		in_hand.mesh = products.meshes.crate if h.box else products.meshes[h.items[0]]
+		in_hand.mesh = products.meshes.open_crate if h.box else products.meshes[h.items[0]]
 		in_hand.scale = Vector3.ONE*(0.39 if h.box else 0.66)
-		in_hand.rotation = Vector3(0.145,h.angle*PI/2-0.31,0.028)
+		in_hand.rotation = Vector3(0.47 if h.box else 0.145,h.angle*PI/2-0.31,0.028)
 		if hash(h)!=hand_state:
 			pulse = 0.072
 	hand_state = hash(h)
@@ -196,8 +206,8 @@ func sync(model,world):
 		obj.visible = not front.is_empty() and i<front.cart.size()
 		if obj.visible:
 			obj.mesh = products.meshes[front.cart[i].sku]
-			var z:float = (0.37+i*0.35) if i<front.scanned else (-0.37-(i-front.scanned)*0.35)
-			obj.position = L.COUNTER+Vector3(-0.15,1.055,z)
+			var z:float = (0.37+(i%4)*0.35) if i<front.scanned else (-0.37-((i-front.scanned)%4)*0.35)
+			obj.position = L.COUNTER+Vector3(-0.15 if i<4 else 0.23,1.055,z)
 
 func settle(model,r:int,slot:int):
 	var rack:Dictionary = model.s.racks[r]
@@ -205,7 +215,7 @@ func settle(model,r:int,slot:int):
 	var sku:String = rack.slots[slot]
 	var index:int = slot_indices[id]
 	var basis := Basis(Vector3.UP,rack.angles[slot]*PI/2)
-	moving[id] = {"mesh":batches[sku],"index":index,"basis":basis,"target":model.slot_pos(r,slot),"time":0.0}
+	moving[id] = {"start":in_hand.global_position+Vector3.UP*0.09,"mesh":batches[sku],"index":index,"basis":basis,"target":model.slot_pos(r,slot),"time":0.0}
 
 func slide(index:int,start:Vector3):
 	scan_time[index] = {"start":start,"end":counter_items[index].position,"time":0.0}
@@ -215,7 +225,7 @@ func animate(dt:float,stride:float):
 		var entry:Dictionary = moving[id]
 		entry.time = minf(1,entry.time+dt*6.25)
 		var t:float = entry.time
-		var point:Vector3 = entry.target+Vector3(0,0.043*sin(PI*t),0.38*(1.0-t)*(1.0-t))
+		var point:Vector3 = entry.get("start",entry.target).lerp(entry.target,smoothstep(0.0,1.0,t))+Vector3.UP*0.13*sin(PI*t)
 		if entry.get("slide",false): point = entry.target-Vector3.BACK*0.145*(1.0-t)*(1.0-t)
 		entry.mesh.set_instance_transform(entry.index,Transform3D(entry.basis,point))
 		if t>=1: moving.erase(id)
@@ -334,6 +344,22 @@ func _fit(group:int,transforms:Array):
 	for i in transforms.size(): mm.set_instance_transform(i,transforms[i])
 
 func _open_box():
+	if not products.meshes.has("open_crate"):
+		var shell := Kit.new()
+		shell.box(Vector3(0,0.02,0),Vector3(0.76,0.04,0.56),"926642")
+		for side in [-1,1]:
+			shell.box(Vector3(0,0.23,0.274*side),Vector3(0.76,0.45,0.015),"bf905e")
+			shell.box(Vector3(0.373*side,0.23,0),Vector3(0.015,0.45,0.545),"ab7b4e")
+			shell.box(Vector3(0,0.231,0.283*side),Vector3(0.077,0.447,0.003),"d2a877")
+		shell.box(Vector3(0,0.157,0),Vector3(0.73,0.035,0.527),"775436")
+		products.meshes.open_crate = shell.bake()
+		for i in 8:
+			var unit := MeshInstance3D.new()
+			unit.position = Vector3((i%4-1.5)*0.18,0.206,0.128-(i/4)*0.256)
+			unit.scale = Vector3(0.53,0.84,0.63)
+			unit.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			in_hand.add_child(unit)
+			unpacked.append(unit)
 	for lid in lids: lid.queue_free()
 	lids.clear()
 	for side in [-1,1]:
@@ -344,5 +370,5 @@ func _open_box():
 		kit.box(Vector3(0,0,-0.135*side),Vector3(0.74,0.009,0.27),"b98b59")
 		kit.box(Vector3(0,0.005,-0.255*side),Vector3(0.733,0.002,0.025),"d0a578")
 		kit.finish(pivot)
-		pivot.create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT).tween_property(pivot,"rotation:x",side*2.15,0.34)
+		pivot.create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT).tween_property(pivot,"rotation:x",side*3.03,0.32)
 		lids.append(pivot)

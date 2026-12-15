@@ -326,7 +326,7 @@ func _report():
 	var stats:Dictionary = model.s.stats
 	label(p,"Не купили, шт.   ·   Нет на полке %d   ·   Выше бюджета %d" % [d.stock,d.price],Rect2(36,503,650,31),17,INK,true)
 	label(p,"Ушли из очереди %d чел.   ·   Оставили корзины на %s" % [stats.get("walkouts",0),Copy.rubles(stats.get("abandoned_value",0))],Rect2(36,539,650,33),17,DIM)
-	label(p,"Касса 2   ·   Чеков %d   ·   Зарплаты %s      С торца продано %d шт." % [stats.staff_sales,Copy.rubles(stats.wages),stats.promo_sales],Rect2(36,577,650,33),17,DIM)
+	label(p,"Кассир %d   ·   Самокасса %d   ·   С торца %d шт.   ·   Подарки %d шт." % [stats.staff_sales,stats.get("self_sales",0),stats.promo_sales,stats.get("gifts",0)],Rect2(36,577,650,33),17,DIM)
 	if model.tutorial_step()=="report":
 		label(p,"Закупки уменьшают баланс. В себестоимость входят проданные товары.",Rect2(36,602,650,25),15,DIM)
 		btn(p,"Развитие со следующего дня",Rect2(35,630,322,60),_cmd.bind("next",true),LINE,INK,17).name = "NextWithUpgrades"

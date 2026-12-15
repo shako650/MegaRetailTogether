@@ -48,6 +48,7 @@ func _ready():
 	ui.command.connect(_command)
 	_avatar()
 	inventory.setup(eye,Store.Catalog.create())
+	crowd.products = inventory.products.meshes
 	get_window().focus_entered.connect(_update_mouse_capture.call_deferred)
 	get_window().focus_exited.connect(_release_mouse_capture)
 	_apply_settings()
@@ -250,13 +251,18 @@ func _input(event:InputEvent):
 				KEY_X:
 					ui.locator.clear()
 					ui.update_hud()
+				KEY_F:
+					_aim()
+					if target.get("type") in ["rack","pinned"] and not store.hand():
+						store.act("pin",target.id,L.row_of(target.slot))
+						_aim()
 				KEY_G:
 					if moving_site>=0:
 						moving_site = -1
 					elif not store.hand() and not pushing and store.s.phase=="prep":
 						_aim()
 						var id:int = target.get("id",-1)
-						if target.get("type") in ["rack","empty_rack"] and store.site_of(id) in L.MOVABLE:
+						if target.get("type") in ["rack","empty_rack","pinned"] and store.site_of(id) in L.MOVABLE:
 							moving_site = store.site_of(id)
 					_aim()
 				KEY_E: interact(true)
@@ -451,6 +457,7 @@ func _rack_focus(id:int,hit:Vector3,h:Dictionary):
 			best = j
 	if best<0:
 		if h: target = {"reason":"full"}
+		elif rack.get("pins",{}).has(row): target = {"type":"pinned","id":id,"slot":row*6}
 		elif site in L.MOVABLE and store.s.phase=="prep": target = {"type":"empty_rack","id":id}
 		return
 	var at:Vector3 = store.slot_pos(id,best)
