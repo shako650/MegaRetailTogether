@@ -121,7 +121,7 @@ func _test():
 	press(KEY_R)
 	game._input(click)
 	game.inventory.animate(0.2,0)
-	check(m.s.racks[0].angles[3]==1 and game.inventory.moving.is_empty(),"rotate and settle")
+	check(m.s.racks[0].angles[3]==0 and game.inventory.moving.is_empty(),"R does not rotate packages")
 	check(m.s.racks[0].slots[3]=="corn" and m.hand().get("items",[]).size()==5,"place by ray")
 	click.button_index = MOUSE_BUTTON_RIGHT
 	game._input(click)

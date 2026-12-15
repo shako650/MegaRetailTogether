@@ -117,7 +117,7 @@ func _test():
 	check(m.act("lift",1) and not m.act("stow","cart",3),"cart capacity")
 	face(L.BAYS[0]+Vector3(-1.5,0,0.3),L.bay_point(4)+Vector3.UP*0.22)
 	game.interact(false)
-	check(m.storage_at("bay",4)>0 and game.world.fixtures.labels[4].text.contains("Сборная"),"bay label")
+	check(m.storage_at("bay",4)>0 and game.world.fixtures.labels[4].text.contains(m.goods.cola.title),"bay label")
 	face(Vector3(5.57,0,-8.35),Vector3(8.27,1.02,-9.82))
 	await photo("stockroom")
 	face(L.CART_START+Vector3(0,0,1.27),L.CART_START+Vector3.UP*0.85)

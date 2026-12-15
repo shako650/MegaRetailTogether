@@ -7,7 +7,7 @@ func _initialize():
 	var s := Store.new()
 	var writing := "write" in OS.get_cmdline_user_args()
 	if writing:
-		for command in [["rack"],["unlock",4],["order","bear"],["price","bear",39],["lift",2],["turn"],["slot",10,0]]:
+		for command in [["rack"],["unlock",4],["order","bear"],["price","bear",39],["lift",2],["slot",10,0]]:
 			if not s.callv("act",command):
 				printerr("FAIL command ",command)
 				quit(1)

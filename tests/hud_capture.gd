@@ -50,7 +50,7 @@ func _capture():
 	_view(Vector3(-5.65,0,3.98),L.slot_point(0,14)+Vector3.UP*0.16)
 	await _series("shelf")
 	m.act("order","corn")
-	m.act("order","mix")
+	m.act("order","rice")
 	m.act("order","milk")
 	await physics_frame
 	var p:Vector3 = m.s.floor[1].pos

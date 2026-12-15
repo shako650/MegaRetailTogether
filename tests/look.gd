@@ -41,7 +41,7 @@ func _capture():
 	var m = game.store
 	m.rng.seed = 132
 	m.act("order","corn")
-	m.act("order","mix")
+	m.act("order","rice")
 	m.act("order","milk")
 	await physics_frame
 	game.ui.toast.hide()

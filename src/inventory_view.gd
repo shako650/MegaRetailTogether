@@ -148,7 +148,7 @@ func sync(model,world):
 				if rack.labels[L.row_of(j)]!=sku:
 					misplaced.append(L.slot_point(model.site_of(i),j)+model.offset(model.site_of(i))+Vector3(0,0.02,0.392))
 				slot_indices[Vector2i(i,j)] = groups[sku].size()
-				groups[sku].append(Transform3D(Basis(Vector3.UP,rack.angles[j]*PI/2),model.slot_pos(i,j)))
+				groups[sku].append(Transform3D(Basis.IDENTITY,model.slot_pos(i,j)))
 	for group in trays: _fit(group,trays[group])
 	contacts.multimesh.instance_count = footprints.size()
 	for j in footprints.size():
@@ -167,7 +167,7 @@ func sync(model,world):
 		var item:Dictionary = model.s.floor[id]
 		var size := Vector3(0.764,0.47,0.574) if item.box else Vector3(0.323,0.38,0.307)
 		var base:StaticBody3D = world.body(item.pos+Vector3.UP*(size.y/2+0.013),size,"floor",id)
-		base.rotation.y = item.angle*PI/2
+		base.rotation.y = -PI/2 if item.get("bay",9)<9 else 0.0
 		base.collision_layer = 2
 		if item.has("carrier"):
 			base.visible = false
@@ -192,7 +192,7 @@ func sync(model,world):
 	if in_hand.visible:
 		in_hand.mesh = products.meshes.open_crate if h.box else products.meshes[h.items[0]]
 		in_hand.scale = Vector3.ONE*(0.39 if h.box else 0.66)
-		in_hand.rotation = Vector3(0.47 if h.box else 0.145,h.angle*PI/2-0.31,0.028)
+		in_hand.rotation = Vector3(0.47 if h.box else 0.145,-0.31,0.028)
 		if hash(h)!=hand_state:
 			pulse = 0.072
 	hand_state = hash(h)
@@ -214,7 +214,7 @@ func settle(model,r:int,slot:int):
 	var id := Vector2i(r,slot)
 	var sku:String = rack.slots[slot]
 	var index:int = slot_indices[id]
-	var basis := Basis(Vector3.UP,rack.angles[slot]*PI/2)
+	var basis := Basis.IDENTITY
 	moving[id] = {"start":in_hand.global_position+Vector3.UP*0.09,"mesh":batches[sku],"index":index,"basis":basis,"target":model.slot_pos(r,slot),"time":0.0}
 
 func slide(index:int,start:Vector3):
@@ -253,7 +253,7 @@ func preview(at:Vector3,h:Dictionary):
 	ghost.visible = true
 	ghost.mesh = products.meshes[h.items[0]]
 	ghost.position = at
-	ghost.rotation.y = h.angle*PI/2
+	ghost.rotation.y = 0.0
 
 var footprints_by_id := {}
 var mop:MeshInstance3D

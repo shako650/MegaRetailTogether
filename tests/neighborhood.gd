@@ -71,7 +71,7 @@ func _test():
 	var path := NavigationServer3D.map_get_path(nav,L.ENTRANCE,end,true)
 	check(path.size()>0 and path[-1].distance_to(end)<0.19,"route to moved rack")
 	check(NavigationServer3D.map_get_closest_point(nav,L.RACKS[0]).distance_to(L.RACKS[0])<0.2,"vacated area")
-	check(m.act("slot",0,1) and m.act("turn") and m.act("slot",0,5),"rotate pack")
+	check(m.act("slot",0,1) and not m.act("turn") and m.act("slot",0,5),"fixed pack")
 	face(L.RACKS[10]+Vector3(0,0,2.1),m.slot_pos(0,2)+Vector3.UP*0.16)
 	var event := InputEventKey.new()
 	event.physical_keycode = KEY_R

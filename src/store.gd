@@ -18,7 +18,6 @@ const CARE_FILE = "user://retail_v4.sav"
 const DISTRICT_FILE = "user://retail_v5.sav"
 const FILE = "user://retail_v6.sav"
 const RACK_PRICE = 160
-const MIX_PRICE = 56
 const AD_FEE = 12
 const DOCKS = 12
 const MAX_GUESTS = 6
@@ -63,7 +62,7 @@ func _init(relax:bool=false, teach:bool=false):
 			for col in (3+(r*7+row*5)%4):
 				_put(r,row*Layout.LANES+col,sku,0,-1,Fresh.dates([sku],1)[0] if not relax else 0)
 	# A starter shipment is part of the starting stock.
-	_floor_add(["lime","corn","pasta","milk","beans","water"],true,Layout.dock_point(5),0)
+	_floor_add(_carton("cola"),true,Layout.dock_point(5),0)
 
 func tutorial_step() -> String:
 	var progress:Dictionary = s.stats.get("tutorial",{})
@@ -84,7 +83,7 @@ func tutorial_step() -> String:
 
 func tutorial_box() -> Dictionary:
 	for task in supplies():
-		if task.type=="box" and not task.mixed and task.sku==TUTORIAL_SKU: return task
+		if task.type=="box" and task.sku==TUTORIAL_SKU: return task
 	return {}
 
 func _is_tutorial_shopper(guest:Dictionary) -> bool:
@@ -108,13 +107,13 @@ func _add_rack(site:int=-1):
 	if site>=0: rack.site = site
 	s.racks.append(rack)
 
-func _put(r:int,slot:int,sku:String,turn:int,cost:int=-1,date:int=0):
+func _put(r:int,slot:int,sku:String,_turn:int,cost:int=-1,date:int=0):
 	var rack:Dictionary = s.racks[r]
 	var row := Layout.row_of(slot)
 	if rack.labels[row]=="":
 		rack.labels[row] = sku
 	rack.slots[slot] = sku
-	rack.angles[slot] = turn
+	rack.angles[slot] = 0
 	if date>0:
 		if not rack.has("dates"): rack.dates = {}
 		rack.dates[slot] = date
@@ -137,10 +136,10 @@ func _remove(r:int,slot:int):
 		if rack.slots[i]!="": return
 	if not rack.get("pins",{}).has(row): rack.labels[row] = ""
 
-func _floor_add(items:Array,box:bool,at:Vector3,angle:int,costs:Array=[],dates:Array=[]):
+func _floor_add(items:Array,box:bool,at:Vector3,_angle:int,costs:Array=[],dates:Array=[]):
 	var id:int = s.next
 	s.next += 1
-	s.floor[id] = {"items":items, "box":box, "pos":at, "angle":angle}
+	s.floor[id] = {"items":items, "box":box, "pos":at, "angle":0}
 
 	if costs.any(func(cost): return cost>=0): s.floor[id].costs = costs
 	if not s.relax:
@@ -181,32 +180,6 @@ func dock() -> Variant:
 			return at
 	return null
 
-# Every mixed order is worth exactly MIX_PRICE at catalog cost. Reachable subtotals
-# prevent a random choice from leaving an impossible remainder for the last items.
-func _mixed_items(pool:Array) -> Array:
-	var reachable := [{0:true}]
-	for count in 7:
-		var sums := {}
-		for subtotal in reachable[count]:
-			for id in pool:
-				var amount:int = subtotal+goods[id].cost
-				if amount<=MIX_PRICE:
-					sums[amount] = true
-		reachable.append(sums)
-	var result := []
-	var remaining := MIX_PRICE
-	for i in 8:
-		var options := []
-		for id in pool:
-			if i==1 and result[0]==id: continue
-			if reachable[7-i].has(remaining-goods[id].cost):
-				options.append(id)
-		if options.is_empty(): return []
-		var unit:String = options[rng.randi_range(0,options.size()-1)]
-		result.append(unit)
-		remaining -= goods[unit].cost
-	return result
-
 func supply_price(sku:String) -> int:
 	var shift := Market.supplier_delta(s.business.get("supplier",0),goods[sku].group)
 	return maxi(2,goods[sku].cost+District.supply_change(s.day,goods.keys().find(sku))+shift)
@@ -218,12 +191,15 @@ func retail(sku:String) -> int:
 func reputation() -> int:
 	return s.get("reputation",50)
 
+static func _carton(sku:String) -> Array:
+	return [sku,sku,sku,sku,sku,sku]
+
 func box_cost(sku:String) -> int:
-	if s.relax: return 0
-	return MIX_PRICE if sku=="mix" else supply_price(sku)*6
+	if s.relax or not goods.has(sku): return 0
+	return supply_price(sku)*6
 
 func available(sku:String) -> bool:
-	return sku=="mix" or (goods.has(sku) and goods[sku].group in s.groups)
+	return goods.has(sku) and goods[sku].group in s.groups
 
 func free_docks() -> Array:
 	var result := []
@@ -233,7 +209,7 @@ func free_docks() -> Array:
 	return result
 
 func order_line_total(sku:String,qty:int) -> int:
-	return qty*(box_cost(sku)-6) if not s.relax and sku!="mix" and qty>=3 else qty*box_cost(sku)
+	return qty*(box_cost(sku)-6) if not s.relax and goods.has(sku) and qty>=3 else qty*box_cost(sku)
 
 func quote(draft:Dictionary) -> Dictionary:
 	var total := 0
@@ -261,27 +237,18 @@ func _deliver(draft:Dictionary) -> bool:
 	if q.total>s.cash:
 		notice.emit("Не хватает %d ₽" % (q.total-s.cash))
 		return false
-	var pool := []
-	for sku in goods:
-		if available(sku): pool.append(sku)
-	var contents := []
-	for sku in draft:
-		for i in draft[sku]:
-			var units := _mixed_items(pool) if sku=="mix" else [sku,sku,sku,sku,sku,sku]
-			if units.is_empty(): return false
-			contents.append(units)
 	if not _spend(q.total,"purchases"): return false
 	var index := 0
 	for sku in draft:
 		var qty:int = draft[sku]
 		var costs := []
-		if sku!="mix" and not s.relax:
+		if not s.relax:
 			var paid:int = order_line_total(sku,qty)/(6*qty)
 			if paid!=goods[sku].cost:
 				costs.resize(6)
 				costs.fill(paid)
 		for n in qty:
-			_floor_add(contents[index],true,points[index],0,costs.duplicate())
+			_floor_add(_carton(sku),true,points[index],0,costs.duplicate())
 			index += 1
 	if s.stats.has("tutorial") and draft.has(TUTORIAL_SKU):
 		s.stats.tutorial.ordered = true
@@ -358,31 +325,23 @@ func _empty_carton(near:Vector3):
 func supplies() -> Array:
 	var result := []
 	if hand():
-		result.append({"type":"fill","id":LOCAL,"sku":hand().items[0],"units":hand().items.size(),"mixed":hand().items.count(hand().items[0])!=hand().items.size()})
+		result.append({"type":"fill","id":LOCAL,"sku":hand().items[0],"units":hand().items.size()})
 	for id in s.floor:
 		var obj:Dictionary = s.floor[id]
 		if obj.box and not obj.has("carrier"):
-			result.append({"type":"box","id":id,"sku":obj.items[0],"units":obj.items.size(),"mixed":obj.items.count(obj.items[0])!=obj.items.size(),"point":obj.pos+Vector3.UP*0.52})
+			result.append({"type":"box","id":id,"sku":obj.items[0],"units":obj.items.size(),"point":obj.pos+Vector3.UP*0.52})
 	return result
 
-# Choose a stock task without moving any inventory. Prefer items ready to place
-# over mixed boxes where the player would have to sort other items first.
 func replenishment_task(sku:String) -> Dictionary:
 	if hand():
 		if hand().items[0]==sku:
 			return {"type":"fill","sku":sku}
 		return {}
-	var best := {}
-	var best_depth := 2147483647
 	for task in supplies():
-		var depth:int = s.floor[task.id].items.find(sku)
-		if depth>=0 and depth<best_depth:
-			best = task
-			best_depth = depth
-	if best_depth==0: return best
+		if task.sku==sku: return task
 	for task in chores():
 		if task.sku==sku: return task
-	return best
+	return {}
 
 # Prefer the nearest matching row. An unlabelled row is a last resort.
 # Never move a unit, accept a wrong label or reserve a slot for the player.
@@ -452,7 +411,7 @@ func _stow(kind:String,index:int,actor:int) -> bool:
 		if index>0 and storage_at(kind,index-1)==-1: return false
 		at = Layout.cart_point(s.cart_pos,index)
 	else: return false
-	_floor_add(box.items,true,at,3 if kind=="bay" and index<9 else 0,box.get("costs",[]),box.get("dates",[]))
+	_floor_add(box.items,true,at,0,box.get("costs",[]),box.get("dates",[]))
 	s.floor[s.next-1][kind] = index
 	s.hands.erase(actor)
 	return true
@@ -695,10 +654,6 @@ func act(op:String, a:Variant=null, b:Variant=null, actor:int=LOCAL) -> bool:
 				_floor_add(held.items,held.box,point,held.angle,held.get("costs",[]),held.get("dates",[]))
 			elif held.box:
 				_empty_carton(point)
-		"turn":
-			if held.is_empty():
-				return false
-			held.angle = (held.angle+1)%4
 		"slot":
 			if not a is int or a<0 or a>=s.racks.size() or not b is int or b<0 or b>=capacity():
 				return false
@@ -837,27 +792,53 @@ func _return_basket(cart:Array):
 			overflow.append(line.sku)
 			dates.append(line.get("date",0))
 			costs.append(line.get("cost",-1))
-	if overflow.is_empty(): return
+	if overflow: _sort_cartons(overflow,costs,dates)
+
+# The first group keeps its original owner (hand, bay, cart or carrier).
+# Other groups are new physical cartons, with per-unit data in the same order.
+func _sort_cartons(items:Array,costs:Array,dates:Array,owner:Dictionary={}):
+	var batches := {}
+	for i in items.size():
+		var sku:String = items[i]
+		if not batches.has(sku): batches[sku] = {"items":[],"costs":[],"dates":[]}
+		var part:Dictionary = batches[sku]
+		part.items.append(sku)
+		if costs: part.costs.append(costs[i])
+		if dates: part.dates.append(dates[i])
+	for sku in batches:
+		var part:Dictionary = batches[sku]
+		if owner and sku==items[0]:
+			owner.items = part.items
+			if costs: owner.costs = part.costs
+			if dates: owner.dates = part.dates
+		else:
+			_floor_add(part.items,true,_return_point(),0,part.costs,part.dates)
+
+func _return_point() -> Vector3:
 	var at = dock()
-	if at==null:
-		# A full loading area already has a nearby item blocking a dock.
-		# Add returns to that item (or pack the loose unit with them).
-		for item in s.floor.values():
-			for i in DOCKS:
-				var radius := 0.46+(0.46 if item.box else 0.19)
-				if item.pos.distance_squared_to(Layout.dock_point(i))<radius*radius:
-					if item.has("costs") or costs.any(func(cost): return cost>=0):
-						if not item.has("costs"):
-							item.costs = []
-							item.costs.resize(item.items.size())
-							item.costs.fill(-1)
-						item.costs.append_array(costs)
-					if not item.has("dates"): item.dates = Fresh.dates(item.items,s.day)
-					item.dates.append_array(dates)
-					item.items.append_array(overflow)
-					item.box = true
-					return
-	_floor_add(overflow,true,at,0,costs,dates)
+	if at!=null: return at
+	# All delivery bays are blocked. Prefer the warehouse, then the sales floor.
+	for z in range(-12,8):
+		for x in range(-9,10):
+			var point := Vector3(x,0,z)
+			if not Layout.walkable(point,0.5,s.upgrades,free_sites(),s.business.grid): continue
+			if _free(point,true) and point.distance_to(s.player)>0.85: return point
+	# Extreme case with a fully occupied floor. Stack on the delivery pad.
+	var top := Layout.dock_point(0)
+	for obj in s.floor.values():
+		if Vector2(obj.pos.x-top.x,obj.pos.z-top.z).length()<0.93:
+			top.y = maxf(top.y,obj.pos.y+0.49)
+	return top
+
+func _normalize_cartons() -> bool:
+	s.basket.erase("mix")
+	for rack in s.racks: rack.angles.fill(0)
+	for obj in s.floor.values()+s.hands.values():
+		if not obj.items or (obj.has("dates") and obj.dates.size()!=obj.items.size()) or (obj.has("costs") and obj.costs.size()!=obj.items.size()): return false
+		obj.angle = 0
+		if obj.box and obj.items.count(obj.items[0])!=obj.items.size():
+			_sort_cartons(obj.items,obj.get("costs",[]),obj.get("dates",[]),obj)
+	return true
 
 func _advance_queue(dt:float):
 	var lost := 0
@@ -1259,7 +1240,7 @@ func restore(path:String=FILE) -> bool:
 		if site not in Layout.MOVABLE or not data.business.grid[site] is Vector3: return false
 	var previous := s
 	s = data
-	if not quote(s.basket):
+	if not _normalize_cartons() or not quote(s.basket):
 		s = previous
 		return false
 	changed.emit()
@@ -1547,7 +1528,7 @@ func complete_leg(key:String,reached:bool):
 	if key=="loader":
 		if storage_at("bay",job.bay)==-1:
 			box.bay = job.bay
-			box.angle = 3 if job.bay<9 else 0
+			box.angle = 0
 			box.pos = Layout.bay_point(job.bay)
 			shift.work += 1
 	else:

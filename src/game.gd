@@ -268,8 +268,7 @@ func _input(event:InputEvent):
 				KEY_E: interact(true)
 				KEY_R:
 					_aim()
-					if store.hand(): store.act("turn")
-					elif target.get("type")=="rack":
+					if not store.hand() and target.get("type")=="rack":
 						var r:int = target.id
 						if store.act("straighten",r,target.slot):
 							inventory.slide_row(store,r,target.slot)

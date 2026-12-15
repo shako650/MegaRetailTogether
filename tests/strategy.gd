@@ -15,7 +15,7 @@ func _initialize():
 
 func _restock(model):
 	for task in model.supplies():
-		if task.sku!="corn" or task.mixed: continue
+		if task.sku!="corn": continue
 		if not model.act("lift",task.id): return false
 		while model.hand():
 			var target:Dictionary = model.facing("corn",Vector3.ZERO)

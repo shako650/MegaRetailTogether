@@ -51,14 +51,14 @@ func _test():
 	game.ui.context({})
 	check(not hud.prompt.title and not hud.prompt.actions and not hud.prompt.focus,"empty aisle")
 	game.ui.context({"type":"floor","id":1})
-	check(hud.prompt.meta=="Сборная коробка · 6 шт." and hud.prompt.actions.size()==2,"mixed shipment")
+	check(hud.prompt.meta=="В коробке 6 шт." and hud.prompt.actions.size()==2,"single SKU shipment")
 	check(m.act("lift",1),"lift")
 	var slot := {"type":"rack","id":0,"slot":4}
 	game.ui.context(slot)
-	check(hud.prompt.title==m.goods.lime.title and hud.prompt.alert.contains("хлопья"),"wrong row")
+	check(hud.prompt.title==m.goods.cola.title and hud.prompt.alert.contains("хлопья"),"wrong row")
 	check(m.act("slot",0,4),"place")
 	game.ui.context({"type":"rack","id":0,"slot":5})
-	check(not hud.prompt.alert and hud.prompt.meta.contains("5 шт.") and hud.prompt.title==m.goods.corn.title,"advance carton")
+	check(hud.prompt.alert.contains("хлопья") and hud.prompt.meta.contains("5 шт.") and hud.prompt.title==m.goods.cola.title,"advance carton")
 	game._command("new",false)
 	m = game.store
 	check(m.act("open") and game.world.register_time.text=="09:00","opening clock")

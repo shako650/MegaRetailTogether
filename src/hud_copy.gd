@@ -19,7 +19,6 @@ static func phase(s:Dictionary) -> String:
 	return {"prep":"До открытия","open":"Открыто","closing":"Закрываемся","report":"Итоги"}[s.phase]
 
 static func package(items:Array) -> String:
-	if items.count(items[0])!=items.size(): return "Сборная коробка · %d шт." % items.size()
 	return "В коробке %d шт." % items.size()
 
 static func describe(model,hit:Dictionary) -> Dictionary:
@@ -123,5 +122,4 @@ static func describe(model,hit:Dictionary) -> Dictionary:
 	if h:
 		if box: actions.append(["E","Достать" if kind=="rack" else "Достать товар"])
 		actions.append(["ПКМ","На пол" if kind=="rack" else ("Поставить коробку" if box else "Положить")])
-		if kind!="till": actions.append(["R","Повернуть"])
 	return {"title":title,"meta":meta,"alert":alert,"actions":actions,"focus":kind!=""}

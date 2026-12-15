@@ -45,7 +45,7 @@ func _capture():
 	await shoot("browser")
 	game._command("basket","corn",2)
 	game._command("basket","lime",1)
-	game._command("basket","mix",1)
+	game._command("basket","rice",1)
 	tab._cart(true)
 	await shoot("cart")
 	tab._buy()

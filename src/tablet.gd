@@ -398,9 +398,9 @@ func _warehouse():
 			_quantity(sku,961,y+11)
 			i += 1
 		_t("В свободной сортировке все поставки бесплатны." if model.s.relax else Store.Market.TERMS[provider]+" за коробку   ·   От трёх одинаковых ещё −6 ₽ за каждую",296,587,808,40,16,MUTED)
-	_box(28,531,235,96,"f5ebd8",12)
-	_t("Сборная  ·  8 шт.  ·  "+_money(model.box_cost("mix")),32,533,225,37,16,INK,true,1)
-	_quantity("mix",70,575)
+	_box(28,543,235,74,SOFT,12)
+	_t("Разгрузка",39,547,212,29,16,MUTED,false,1)
+	_t("Свободно %d из %d" % [model.free_docks().size(),Store.DOCKS],39,576,212,34,18,INK,true,1)
 
 func _checkout():
 	_t("Заказ на склад",34,158,590,54,26,INK,true)
@@ -414,8 +414,8 @@ func _checkout():
 		var y := 226+(i%6)*56
 		_box(33,y,689,1,LINE)
 		var qty:int = model.s.basket[sku]
-		_t("Сборная коробка" if sku=="mix" else model.goods[sku].title,37,y,250,56,18,INK,true)
-		_t("%d шт." % ((8 if sku=="mix" else 6)*qty),292,y,86,56,17,MUTED)
+		_t(model.goods[sku].title,37,y,250,56,18,INK,true)
+		_t("%d шт." % (6*qty),292,y,86,56,17,MUTED)
 		_quantity(sku,393,y+7)
 		_t(_money(model.order_line_total(sku,qty)),555,y,155,56,19,INK,true,2)
 	_pages(keys.size(),6,267,576)
@@ -649,7 +649,7 @@ func _replenishment(row:Dictionary):
 		var needs_stock:bool = missing.get(sku,0)>0 or sold>counts[sku].correct
 		var task:Dictionary = model.replenishment_task(sku) if needs_stock else {}
 		if task:
-			var caption := ("Найти сборную коробку" if task.mixed else "Найти коробку") if task.type=="box" else ("Показать полку" if task.type=="fill" else "Найти товар")
+			var caption := "Найти коробку" if task.type=="box" else ("Показать полку" if task.type=="fill" else "Найти товар")
 			if task.type=="box":
 				var box:Dictionary = model.s.floor[task.id]
 				if box.has("bay"): caption = "Ячейка "+Store.Equipment.address(box.bay)
@@ -779,14 +779,13 @@ func _supplies(tasks:Array):
 		var title:String = model.goods[task.sku].title
 		_box(35,y+70,1073,1,LINE)
 		_icon(Products.icon(model.goods.keys().find(task.sku)),46,y+10,36,49)
-		_t("Сборная коробка" if task.mixed else title,104,y,280,70,19,INK,true)
+		_t(title,104,y,280,70,19,INK,true)
 		var place := "В руках" if held else ("На складе" if task.point.z < -7.82 else "В зале")
 		if not held:
 			var obj:Dictionary = model.s.floor[task.id]
 			if obj.has("bay"): place = "Ячейка "+Store.Equipment.address(obj.bay)
 			elif obj.has("cart"): place = "На тележке"
 		_t(place+"   ·   %d шт." % task.units,386,y,207,70,17,MUTED)
-		if task.mixed: _t("Сверху\n"+title,591,y,269,70,16,MUTED)
 		var b := _b("Показать полку" if held else "Найти коробку",873,y+11,222,47,host._cmd.bind("locate",task),ACCENT,WHITE,17,"Supply%d" % i)
 		b.disabled = not held and not model.hand().is_empty()
 	_t("Возьмите коробку. Метка укажет место на полке. Снять метку — X.",38,572,839,49,17,MUTED)
@@ -836,7 +835,7 @@ func _mail():
 			if deliveries:
 				var entry:Dictionary = deliveries.back()
 				var list := []
-				for code in entry.lines: list.append(("Сборная" if code=="mix" else model.goods[code].title)+" × "+str(entry.lines[code]))
+				for code in entry.lines: list.append(("Старая поставка" if code=="mix" else model.goods[code].title)+" × "+str(entry.lines[code]))
 				body = "Последний заказ на складе. Сумма "+_money(-entry.value)+".\n\n"+"   ·   ".join(list)
 			caption = "К поставщику"
 			action = go.bind(WEB)

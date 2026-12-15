@@ -20,7 +20,7 @@ func buyer(m,rack:int,slot:int,id:int) -> Dictionary:
 func _initialize():
 	var m := Store.new()
 	check(m.quote({"corn":2}).total==72 and m.quote({"corn":3}).total==90,"threshold")
-	check(m.quote({"mix":3}).total==168 and Store.new(true).quote({"corn":4}).total==0,"no discount on mix or free orders")
+	check(not m.quote({"mix":3}) and Store.new(true).quote({"corn":4}).total==0,"reject mix, retain free orders")
 	check(m.act("install","bays") and m.act("basket","corn",3) and m.act("checkout"),"discounted checkout")
 	check(m.s.stats.purchases==90 and m.s.cash==785,"exact money charged")
 	check(m.act("lift",2) and m.act("stow","bay",4),"stow discounted box")

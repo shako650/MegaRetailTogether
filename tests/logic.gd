@@ -32,13 +32,13 @@ func _initialize():
 	check(m.act("lift",id) and not m.act("lift",id,null,2),"atomic box transfer")
 	check(not m.act("slot",0,0) and m.act("slot",0,3),"avoid overwrite, snap")
 	check(m.act("split",Vector3(1,0,6)) and m.hand().items==["corn"],"unpack")
-	check(m.act("turn") and m.act("slot",0,4) and m.s.racks[0].angles[4]==1,"rotation")
+	check(not m.act("turn") and m.act("slot",0,4) and m.s.racks[0].angles[4]==0,"fixed orientation")
 	check(m.act("slot",0,4,2) and not m.act("slot",0,4,1),"one owner")
 	check(m.act("drop",Vector3(0,0,7),null,2) and stock(m)==original+6,"conservation")
-	check(m.act("order","mix") and stock(m)==original+14,"mixed delivery")
+	check(not m.act("order","mix") and stock(m)==original+6,"mixed delivery rejected")
 	check(m.act("unlock",4) and not m.act("unlock",4) and m.act("order","bear"),"license once")
 	check(m.act("rack") and m.act("rack") and not m.act("rack"),"rack limit")
-	check(not m.act("unlock",3) and m.s.cash>=0,"overspend")
+	check(m.act("order","bear") and not m.act("unlock",3) and m.s.cash==190,"overspend")
 	check(m.act("price","bear",39) and not m.act("price","bear",-1),"price bounds")
 	check(m.save(PATH),"write")
 	var saved := Store.new()
@@ -71,11 +71,12 @@ func _initialize():
 	check(m.s.phase=="report" and m.act("next") and m.s.day==2 and m.s.history[0].revenue==total,"next day")
 	var calm := Store.new(true)
 	check(calm.act("order","robot") and calm.act("rack") and calm.s.cash==1000,"relax unlocked and free")
-	for index in 50:
-		var units := calm._mixed_items(calm.goods.keys())
-		var sum := 0
-		for sku in units: sum += calm.goods[sku].cost
-		check(units.size()==8 and sum==Store.MIX_PRICE and units[0]!=units[1],"mixed cost "+str(index))
+	for sku in calm.goods:
+		if not calm.available(sku): continue
+		check(calm.act("order",sku),"order "+sku)
+		var carton:int = calm.s.next-1
+		check(calm.s.floor[carton].items.count(sku)==6,"single SKU "+sku)
+		calm.s.floor.erase(carton)
 	calm.tick(1000)
 	check(not calm.act("open") and calm.s.guests.is_empty() and calm.act("close"),"relax")
 	# Several busy days. Move each customer to their requested destination.

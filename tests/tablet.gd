@@ -22,13 +22,13 @@ func _trade():
 	check(m.free_docks().size()==11 and m.s.basket.is_empty(),"first shipment")
 	check(not m.act("basket","unknown",1) and not m.act("basket","wash",1),"locked or unknown item")
 	check(not m.act("basket","corn",-1) and not m.act("basket","corn",1.5),"basket limits")
-	check(m.act("basket","corn",11) and m.act("basket","mix",1),"basket max")
+	check(m.act("basket","corn",11) and m.act("basket","cocoa",1),"basket max")
 	check(not m.act("basket","milk",1),"max boxes exceeded")
 	var before := m.s.duplicate(true)
 	check(not m.act("checkout") and m.s==before,"no partial delivery if full")
 	check(m.act("basket","corn",2) and m.act("basket","lime",1),"set quantities")
-	check(m.quote(m.s.basket)=={"boxes":4,"total":152},"wholesale price")
-	m.s.cash = 151
+	check(m.quote(m.s.basket)=={"boxes":4,"total":144},"wholesale price")
+	m.s.cash = 143
 	before = m.s.duplicate(true)
 	check(not m.act("checkout") and m.s==before,"no partial delivery if short")
 	m.s.cash = 1000
@@ -37,23 +37,23 @@ func _trade():
 	check(m.restore(SAVE) and m.s.read.offer and m.s.basket.lime==1,"restore draft and mail")
 	var reserved:int = m.inventory_counts().corn.reserve
 	check(m.act("checkout") and not m.act("checkout"),"exactly one delivery")
-	check(m.s.stats.purchases==152 and m.s.cash==848 and m.s.floor.size()==5,"order posted")
+	check(m.s.stats.purchases==144 and m.s.cash==856 and m.s.floor.size()==5,"order posted")
 	check(m.inventory_counts().corn.reserve>=reserved+12 and m.s.stats.ledger[0].lines.corn==2,"units and statement")
-	check(m.act("advertise","corn") and not m.act("advertise","corn") and m.s.cash==836,"advertise once")
+	check(m.act("advertise","corn") and not m.act("advertise","corn") and m.s.cash==844,"advertise once")
 	check(m.act("unlock",2) and m.act("rack") and m.s.stats.investment==340,"investment")
 	check(m.act("open") and not m.act("advertise","corn"),"campaign deadline")
 	m.s.guests[71] = {"mode":"ready","cart":[{"sku":"corn","price":11}],"scanned":0}
 	m.s.queue.append(71)
 	check(not m.act("pay") and m.act("scan") and m.act("pay") and not m.act("pay"),"payment once")
-	check(m.operating_profit(m.s.stats)==-7 and m.delta(m.s.stats)==-493 and m.s.cash==507,"cash vs profit")
+	check(m.operating_profit(m.s.stats)==-7 and m.delta(m.s.stats)==-485 and m.s.cash==515,"cash vs profit")
 	check(m.s.stats.sales.corn=={"qty":1,"cost":6,"revenue":11},"per-product report")
-	check(m.s.stats.ledger.size()==5 and m.s.stats.ledger.back().balance==507,"ledger reconciles")
+	check(m.s.stats.ledger.size()==5 and m.s.stats.ledger.back().balance==515,"ledger reconciles")
 	m.arrived(71)
 	check(m.act("close") and m.act("next") and m.s.history[0].ledger.size()==5,"history rollover")
 	check(m.s.stats.ledger.is_empty() and m.s.stats.campaign=="" and m.featured()=="milk" and not m.s.read,"new offer")
 	check(m.save(SAVE) and m.restore(SAVE) and m.s.history[0].sales.corn.qty==1,"preserve history")
 	m = Store.new(true)
-	check(m.act("basket","mix",1) and m.act("checkout") and not m.act("advertise","corn"),"free sort")
+	check(m.act("basket","cocoa",1) and m.act("checkout") and not m.act("advertise","corn"),"free sort")
 	check(m.s.cash==1000 and not m.s.stats.ledger and not m.s.stats.purchases,"no free-mode charges")
 	m = Store.new()
 	m.s.version = 1
@@ -173,7 +173,7 @@ func _test():
 		check(task.sku==m.hand().items[0] and m.task_active(task),"next box unit")
 		if not m.act("slot",task.id,task.slot): break
 		placed += 1
-	check(placed==6 and not locator.item and not m.chores(),"guided mixed shipment")
+	check(placed==6 and not locator.item and not m.chores(),"guided single shipment")
 	check(m.act("slot",0,0) and m.act("slot",1,10) and m.act("slot",0,1) and m.act("drop",Vector3(-1,0,4)),"create real mess")
 	check(m.chores().size()==2,"both chores listed")
 	await key(KEY_TAB)

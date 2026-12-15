@@ -197,5 +197,5 @@ func sync(model):
 		var title := "Свободно"
 		if key!=-1:
 			var items:Array = model.s.floor[key].items
-			title = "Сборная" if items.count(items[0])<items.size() else model.goods[items[0]].title
+			title = model.goods[items[0]].title
 		labels[id].text = Equipment.address(id)+"  "+title
