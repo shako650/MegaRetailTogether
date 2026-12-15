@@ -52,7 +52,7 @@ func _print(mesh:ArrayMesh,i:int):
 		for t in 2:
 			vs.append(p+Vector3(tag_x,label.x+t*label.y,0))
 			ns.append(normal)
-			uv.append(Vector2((i%9+0.012+u*0.976)/9.0,(floorf(i/9.0)+0.011+(1-t)*0.978)/7.0))
+			uv.append(Vector2((i%9+0.012+u*0.976)/9.0,(floorf(i/9.0)+0.011+(1-t)*0.978)/8.0))
 		if j<count:
 			var a := j*2
 			idx.append_array(PackedInt32Array([a,a+1,a+2,a+2,a+1,a+3]))

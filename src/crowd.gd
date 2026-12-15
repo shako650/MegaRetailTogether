@@ -136,7 +136,7 @@ func advance(model,dt:float):
 		obj.pose(dt,not reached,"pay" if paying else g.mode,obj.to_local(goal) if paying else Vector3.ZERO)
 		var basket := obj.get_node_or_null("Basket") as MeshInstance3D
 		if basket:
-			var count:int = g.cart.size()
+			var count:int = 0 if g.mode=="ready" else g.cart.size()
 			if basket.get_meta("units",-1)!=count:
 				basket.set_meta("units",count)
 				for index in 4:

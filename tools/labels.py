@@ -64,7 +64,8 @@ Nocturne|ШОКОЛАД|ГОРЬКИЙ|72 %|412324|d9b677|fdf2d8
 Горсть|МИНДАЛЬ|ЖАРЕНЫЙ|100 г|645035|e8ce9b|fff3df
 Овсянка|ПЕЧЕНЬЕ|ОВСЯНОЕ|270 г|b46734|f0d383|fff5de
 Венские|ВАФЛИ|С КАКАО|180 г|843c33|ffdb84|fff5dc
-Капли|МАРМЕЛАД|ЯГОДНЫЙ|140 г|813750|e7b6ac|fff6df""".splitlines()
+Капли|МАРМЕЛАД|ЯГОДНЫЙ|140 г|813750|e7b6ac|fff6df
+ПОЛЕ|ПШЕНИЦА|ЦЕЛЬНОЕ ЗЕРНО|800 г|994633|ffc664|fff3d4""".splitlines()
 def text(x,y,s,size,col,serif=False,slant=0,space=0):
     family="DejaVu Serif" if serif else "DejaVu Sans"
     return f'<text x="{x}" y="{y}" text-anchor="middle" fill="#{col}" font-size="{size}" font-family="{family}" font-weight="bold" letter-spacing="{space}" transform="rotate({slant} {x} {y})">{s}</text>'
@@ -205,10 +206,22 @@ def market(i,brand,title,sub,qty,a,b,c):
                 h+=f'<rect x="{99+x*44}" y="{220+y*42}" width="32" height="28" rx="5" fill="#51271f"/>'
     return h+text(180,414,sub,24,c,space=1)+text(180,454,qty,25,c)
 
-out='<svg xmlns="http://www.w3.org/2000/svg" width="3240" height="3360">'
+out='<svg xmlns="http://www.w3.org/2000/svg" width="3240" height="3840">'
 for i,line in enumerate(rows):
     brand,title,sub,qty,a,b,c=line.split('|')
     out+=f'<svg x="{i%9*360}" y="{i//9*480}" width="360" height="480" overflow="hidden"><rect width="360" height="480" fill="#{a}"/>'
+    if i==63:
+        out+=path("M0 0 H360 V85 Q180 123 0 85Z",b)+text(180,71,brand,59,a,True,space=6)
+        out+=text(180,163,title,49,c)
+        for x,t in [(115,-21),(245,21),(180,0)]:
+            out+=f'<g transform="translate({x} 274) rotate({t})">'
+            out+=path("M-3 -33 H3 V96 H-3Z",b)+ellipse(0,-69,9,23,0,b)
+            for y in range(-46,64,23):
+                for sign in (-1,1):
+                    out+=ellipse(15*sign,y,9,21,sign*42,c if y<0 else b)
+            out+='</g>'
+        out+=text(180,416,sub,26,c,space=1)+text(180,457,qty,25,b)+'</svg>'
+        continue
     if i>=33:
         out+=market(i,brand,title,sub,qty,a,b,c)+'</svg>'
         continue

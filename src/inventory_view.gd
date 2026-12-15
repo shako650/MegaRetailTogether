@@ -26,6 +26,11 @@ var ghost_material := StandardMaterial3D.new()
 func setup(camera:Camera3D,goods:Dictionary):
 	products.build(goods)
 	camera.add_child(in_hand)
+	camera.add_child(held_mop)
+	held_mop.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	held_mop.position = Vector3(0.344,-0.735,-1.03)
+	held_mop.rotation = Vector3(0.33,0.03,-0.075)
+	held_mop.hide()
 	in_hand.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var k := Kit.new()
 	for i in [-1,1]:
@@ -106,6 +111,13 @@ func _sync_care(model,world):
 	world.till_marks.visible = model.s.get("dirty_till",false)
 
 func sync(model,world):
+	world.parked_mop.visible = model.s.mop_owner==0
+	held_mop.mesh = world.parked_mop.mesh
+	carrying_mop = model.s.mop_owner==model.LOCAL
+	if not carrying_mop and wiping and wiping.is_running():
+		wiping.kill()
+		mop.hide()
+	held_mop.visible = carrying_mop and not (wiping and wiping.is_running())
 	_sync_care(model,world)
 	_sync_mud(model,world)
 	world.fixtures.sync(model)
@@ -177,6 +189,7 @@ func sync(model,world):
 		mesh.mesh = products.meshes.crate if item.box else products.meshes[item.items[0]]
 		mesh.position.y = -size.y/2
 		base.add_child(mesh)
+		if item.box: _shipping_label(base,item,model)
 		preload("res://src/contact.gd").add(base,Vector3.DOWN*(size.y*0.5+0.002),size.x*1.41,size.z*1.47)
 		floor_items[id] = base
 	var h:Dictionary = model.hand()
@@ -187,7 +200,17 @@ func sync(model,world):
 	for i in unpacked.size():
 		var unit:MeshInstance3D = unpacked[i]
 		unit.visible = h.get("box",false) and i<h.items.size()
-		if unit.visible: unit.mesh = products.meshes[h.items[i]]
+		if unit.visible:
+			var sku:String = h.items[i]
+			unit.mesh = products.meshes[sku]
+			var count:int = maxi(model.Catalog.pack_size(sku),h.items.size())
+			var cols := 5 if count==10 else (4 if count>6 else 3)
+			var rows := ceili(float(count)/cols)
+			var cell := Vector2(0.718/cols,0.516/rows)
+			unit.position = Vector3((i%cols-(cols-1)*0.5)*cell.x,0.176,((rows-1)*0.5-i/cols)*cell.y)
+			var bounds := unit.mesh.get_aabb().size
+			var width := minf(0.84,minf(cell.x/bounds.x,cell.y/bounds.z)*0.95)
+			unit.scale = Vector3(width,0.84,width)
 	in_hand.visible = not h.is_empty()
 	if in_hand.visible:
 		in_hand.mesh = products.meshes.open_crate if h.box else products.meshes[h.items[0]]
@@ -197,7 +220,10 @@ func sync(model,world):
 			pulse = 0.072
 	hand_state = hash(h)
 	var front:Dictionary = model.front()
-	world.register_total.text = "%d ₽" % (model.cart_total(front) if front else 0)
+	world.register_total.text = "%d ₽" % (model.receipt(front) if front else 0)
+	world.register_progress.text = "Рябина   /   Касса"
+	if front:
+		world.register_progress.text = "К оплате" if front.scanned==front.cart.size() else "Чек   %d / %d" % [front.scanned,front.cart.size()]
 	world.register_cash.text = "Баланс   "+preload("res://src/hud_copy.gd").rubles(model.s.cash)
 	world.set_minutes(int(model.s.minutes))
 	world.sign.text = "ОТКРЫТО" if model.s.phase=="open" else "ЗАКРЫТО"
@@ -206,8 +232,10 @@ func sync(model,world):
 		obj.visible = not front.is_empty() and i<front.cart.size()
 		if obj.visible:
 			obj.mesh = products.meshes[front.cart[i].sku]
-			var z:float = (0.37+(i%4)*0.35) if i<front.scanned else (-0.37-((i-front.scanned)%4)*0.35)
-			obj.position = L.COUNTER+Vector3(-0.15 if i<4 else 0.23,1.055,z)
+			var scanned:bool = i<front.scanned
+			var offset:int = front.scanned-1-i if scanned else i-front.scanned
+			var z:float = (0.47+offset%4*0.34)*(1 if scanned else -1)
+			obj.position = L.COUNTER+Vector3(-0.29 if offset<4 else 0.09,1.055,z)
 
 func settle(model,r:int,slot:int):
 	var rack:Dictionary = model.s.racks[r]
@@ -218,7 +246,9 @@ func settle(model,r:int,slot:int):
 	moving[id] = {"start":in_hand.global_position+Vector3.UP*0.09,"mesh":batches[sku],"index":index,"basis":basis,"target":model.slot_pos(r,slot),"time":0.0}
 
 func slide(index:int,start:Vector3):
-	scan_time[index] = {"start":start,"end":counter_items[index].position,"time":0.0}
+	var end:Vector3 = counter_items[index].position
+	counter_items[index].position = start
+	scan_time[index] = {"start":start,"end":end,"time":0.0,"lift":0.15 if start.z<L.COUNTER.z and end.z>L.COUNTER.z else 0.0}
 
 func animate(dt:float,stride:float):
 	for id in moving.keys():
@@ -232,7 +262,7 @@ func animate(dt:float,stride:float):
 	for index in scan_time.keys():
 		var scan:Dictionary = scan_time[index]
 		scan.time = minf(1,scan.time+dt*4.4)
-		counter_items[index].position = scan.start.lerp(scan.end,scan.time)+Vector3.UP*0.12*sin(PI*scan.time)
+		counter_items[index].position = scan.start.lerp(scan.end,smoothstep(0,1,scan.time))+Vector3.UP*scan.lift*sin(PI*scan.time)
 		if scan.time>=1: scan_time.erase(index)
 	pulse = move_toward(pulse,0,dt*0.6)
 	in_hand.position = Vector3(0.357,-0.337+sin(stride)*0.009-pulse,-0.625)
@@ -257,6 +287,8 @@ func preview(at:Vector3,h:Dictionary):
 
 var footprints_by_id := {}
 var mop:MeshInstance3D
+var carrying_mop := false
+var held_mop := MeshInstance3D.new()
 var wiping:Tween
 
 func _sync_mud(model,world):
@@ -294,6 +326,7 @@ func scrub(point:Vector3):
 		kit.cyl(Vector3(0,1.02,1.05),0.037,0.24,"234846",Vector3(0.84,0,0))
 		mop = kit.finish(self)
 	if wiping: wiping.kill()
+	held_mop.hide()
 	mop.show()
 	var delta:Vector3 = get_viewport().get_camera_3d().global_position-point
 	mop.rotation.y = atan2(delta.x,delta.z)-0.25
@@ -302,7 +335,10 @@ func scrub(point:Vector3):
 	wiping = create_tween().set_trans(Tween.TRANS_SINE)
 	wiping.tween_property(mop,"position",point-sweep,0.23)
 	wiping.tween_property(mop,"position",point+sweep,0.24)
-	wiping.tween_callback(mop.hide)
+	wiping.tween_callback(func():
+		mop.hide()
+		held_mop.visible = carrying_mop
+	)
 
 func slide_row(model,r:int,slot:int):
 	for i in model.row_slots(L.row_of(slot)):
@@ -343,6 +379,29 @@ func _fit(group:int,transforms:Array):
 	mm.instance_count = transforms.size()
 	for i in transforms.size(): mm.set_instance_transform(i,transforms[i])
 
+func _shipping_label(base:Node3D,item:Dictionary,model):
+	var sku:String = item.items[0]
+	var kit := Kit.new()
+	kit.box(Vector3.ZERO,Vector3(0.526,0.215,0.004),"fff3d6")
+	kit.box(Vector3(-0.238,0,0.003),Vector3(0.043,0.215,0.003),model.goods[sku].main)
+	for i in 18:
+		kit.box(Vector3(0.076+i*0.009,-0.052,0.003),Vector3(0.002+(i%3)*0.002,0.062,0.003),"283331")
+	var label := kit.finish(base,Vector3(0,0.01,0.288))
+	for title in [true,false]:
+		var tag := Label3D.new()
+		tag.font = preload("res://art/type/OpenSans-Bold.ttf")
+		tag.text = model.goods[sku].title if title else "%d шт." % item.items.size()
+		tag.font_size = 48
+		tag.pixel_size = minf(0.00121,0.45/tag.font.get_string_size(tag.text,HORIZONTAL_ALIGNMENT_LEFT,-1,48).x)
+		tag.outline_size = 0
+		tag.modulate = Color("192b2d")
+		tag.position = Vector3(0.02,0.042,0.005) if title else Vector3(-0.102,-0.049,0.005)
+		label.add_child(tag)
+	var top := label.duplicate()
+	base.add_child(top)
+	top.position = Vector3(0,0.236,0)
+	top.rotation.x = -PI/2
+
 func _open_box():
 	if not products.meshes.has("open_crate"):
 		var shell := Kit.new()
@@ -353,10 +412,8 @@ func _open_box():
 			shell.box(Vector3(0,0.231,0.283*side),Vector3(0.077,0.447,0.003),"d2a877")
 		shell.box(Vector3(0,0.157,0),Vector3(0.73,0.035,0.527),"775436")
 		products.meshes.open_crate = shell.bake()
-		for i in 8:
+		for i in 12:
 			var unit := MeshInstance3D.new()
-			unit.position = Vector3((i%4-1.5)*0.18,0.206,0.128-(i/4)*0.256)
-			unit.scale = Vector3(0.53,0.84,0.63)
 			unit.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			in_hand.add_child(unit)
 			unpacked.append(unit)

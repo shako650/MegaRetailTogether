@@ -1,4 +1,5 @@
 extends SceneTree
+const Till = preload("res://tests/till.gd")
 
 # A controlled comparison with the same demand and player checkout cadence.
 # Routes are advanced immediately. The full scene smoke test covers walking.
@@ -51,7 +52,7 @@ func _simulate(policy:String) -> bool:
 				if g.mode=="shop": m.arrived(id)
 			for id in m.s.guests.keys():
 				if m.s.guests[id].mode in ["queue","staff","leave"]: m.arrived(id)
-			if second%15==0 and m.front(): m.act("serve")
+			if second%15==0 and m.front(): Till.finish(m)
 			m.tick(1.0)
 		for id in m.s.guests.keys():
 			if m.s.guests[id].mode=="leave": m.arrived(id)
@@ -59,7 +60,7 @@ func _simulate(policy:String) -> bool:
 			if m.s.phase=="report": break
 			for id in m.s.guests.keys():
 				if m.s.guests[id].mode in ["queue","staff","leave"]: m.arrived(id)
-			if step%15==0 and m.front(): m.act("serve")
+			if step%15==0 and m.front(): Till.finish(m)
 			m.tick(1.0)
 		if m.s.phase!="report" or m.s.cash!=cash_start+m.delta(m.s.stats): return false
 		totals.sold += m.s.stats.sold

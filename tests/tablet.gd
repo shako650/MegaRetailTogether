@@ -62,7 +62,7 @@ func _trade():
 	for key in ["campaign","sales","advertising","ledger"]: m.s.stats.erase(key)
 	check(m.save(SAVE),"write old format")
 	m = Store.new()
-	check(m.restore(SAVE) and m.s.version==6 and m.s.stats.legacy and not m.s.basket,"upgrade v1")
+	check(m.restore(SAVE) and m.s.version==7 and m.s.stats.legacy and not m.s.basket,"upgrade v1")
 
 func _campaign():
 	var m := Store.new()
@@ -137,6 +137,11 @@ func _test():
 	await press("Cart")
 	await press("Checkout")
 	check(m.s.cash==928 and m.s.floor.size()==3 and not tab.cart,"order from desktop")
+	await press("FindDelivery")
+	check(game.ui.screen=="play" and game.ui.locator.item.id==2 and game.ui.locator.item.dock=="Р01","first paid box marked, not starter")
+	await key(KEY_X)
+	await key(KEY_TAB)
+	await press("App0")
 	await press("Home")
 	await press("App4")
 	await press("MailAction")

@@ -52,7 +52,7 @@ func _accounts():
 	for sku in m.goods:
 		if m.goods[sku].group>5: m.s.prices.erase(sku)
 	m.s.prices.corn = 22
-	check(m.save(SAVE) and m.restore(SAVE) and m.s.version==6 and m.s.prices.corn==22 and m.s.prices.rye==10,"migrate v5")
+	check(m.save(SAVE) and m.restore(SAVE) and m.s.version==7 and m.s.prices.corn==22 and m.s.prices.rye==10,"migrate v5")
 	check(m.act("decor","lights",1) and m.act("decor","lights",2) and m.s.cash==890,"switch lighting")
 	check(m.act("install","sales") and m.act("open") and m.act("close") and m.s.stats.energy==6 and m.s.stats.rent==16,"equipment costs")
 

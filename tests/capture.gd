@@ -73,6 +73,10 @@ func _capture():
 	face(Vector3(-7.05,0,3.54),L.slot_point(0,4)+Vector3.UP*0.154)
 	await create_timer(0.42).timeout
 	await photo("stock")
+	for i in 3: game.interact(false)
+	game.inventory.animate(0.35,0)
+	game._aim()
+	await photo("row-full")
 	m.act("drop",Vector3(1,0,-10))
 	var nav:RID = game.get_world_3d().navigation_map
 	for attempt in 240:
@@ -134,6 +138,7 @@ func _capture():
 	await photo("brand")
 	face(Vector3(4.35,0,6.83),Vector3(6.88,2.42,4.35))
 	await photo("till_sign")
+	await delivery_and_till()
 	DirAccess.remove_absolute(game.save_path)
 	quit(1 if failed else 0)
 
@@ -155,5 +160,56 @@ func fill(items:Array):
 		assert_command(m.act("lift",m.s.next-1))
 		for col in 6:
 			assert_command(m.act("slot",10+floori(row/4.0),row%4*6+col))
+		if m.hand(): assert_command(m.act("drop",Vector3.ZERO))
 	game.ui.toast.hide()
 	face(Vector3(-6,0,-4.23),Vector3(-6,1.15,-7.12))
+
+func delivery_and_till():
+	game._command("new",false)
+	game.set_physics_process(false)
+	var m = game.store
+	game.change("tablet")
+	var tab = game.ui.tablet
+	if tab.slide: tab.slide.custom_step(1)
+	tab.go(tab.WEB)
+	assert_command(m.act("basket","water",1))
+	assert_command(m.act("basket","wheat",1))
+	game.ui.toast.hide()
+	tab._cart(true)
+	await photo("basket")
+	tab._buy()
+	game.ui.toast.hide()
+	await photo("delivered")
+	game.change("play")
+	await physics_frame
+	face(Vector3(5.72,0,-10.03),Vector3(4.44,0.27,-11.28))
+	await photo("shipment")
+	face(Vector3(6.52,0,-11.16),L.MOP_STAND+Vector3.UP*1.03)
+	await photo("station")
+	game.interact(true)
+	face(Vector3(6.52,0,-11.16),Vector3(4.5,0.44,-11.28))
+	await photo("held-mop")
+	assert_command(m.act("return_mop"))
+	game.ui.toast.hide()
+	face(Vector3(-7.05,0,3.54),L.slot_point(0,4)+Vector3.UP*0.154)
+	for id in [2,3]:
+		assert_command(m.act("lift",id))
+		game._aim()
+		game.inventory.animate(0.35,0)
+		await create_timer(0.42).timeout
+		await photo(m.hand().items[0])
+		assert_command(m.act("drop",Vector3(1,0,-10)))
+	assert_command(m.act("open"))
+	m.s.guests[90] = {"id":90,"pos":L.queue_point(0),"style":7,"mode":"ready","cart":[{"sku":"corn","price":11},{"sku":"wheat","price":8},{"sku":"water","price":6}],"scanned":0,"queue_wait":1.0}
+	m.s.queue.append(90)
+	game._sync()
+	for i in 12: game.crowd.advance(m,0.05)
+	face(Vector3(9.08,0,4.35),L.COUNTER+Vector3.UP*1.2)
+	game.interact(false)
+	game.inventory.animate(0.35,0)
+	await photo("scanning")
+	game.interact(true)
+	game.interact(false)
+	game.inventory.animate(0.35,0)
+	for i in 16: game.crowd.advance(m,0.05)
+	await photo("payment")

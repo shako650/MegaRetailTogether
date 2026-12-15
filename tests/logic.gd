@@ -24,7 +24,7 @@ func _initialize():
 	_test_breakfast()
 	var m := Store.new()
 	m.rng.seed = 1874
-	check(m.s.cash==1000 and m.goods.size()==63,"start and unique catalog")
+	check(m.s.cash==1000 and m.goods.size()==64,"start and unique catalog")
 	var original := stock(m)
 	check(not m.act("order","bear") and not m.act("order","unknown"),"locked catalog")
 	check(m.act("order","corn") and m.s.cash==964 and stock(m)==original+6,"order")
@@ -75,7 +75,7 @@ func _initialize():
 		if not calm.available(sku): continue
 		check(calm.act("order",sku),"order "+sku)
 		var carton:int = calm.s.next-1
-		check(calm.s.floor[carton].items.count(sku)==6,"single SKU "+sku)
+		check(calm.s.floor[carton].items.count(sku)==Store.Catalog.pack_size(sku),"single SKU "+sku)
 		calm.s.floor.erase(carton)
 	calm.tick(1000)
 	check(not calm.act("open") and calm.s.guests.is_empty() and calm.act("close"),"relax")

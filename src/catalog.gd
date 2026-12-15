@@ -5,6 +5,11 @@ const COLORS = ["ef7949","159db2","8871d9","d59646","e45a8e","508460","b88241","
 const UNLOCK = [0,0,180,240,310,-1,125,155,220,265,140]
 
 # Stable SKU, name, department, wholesale, recommended retail, silhouette, packaging, accent.
+const PACK_SIZES = {"water":12, "wheat":10}
+
+static func pack_size(sku:String) -> int:
+	return PACK_SIZES.get(sku,6)
+
 const ITEMS = [
 	["corn","Кукурузные хлопья",0,6,11,"carton","ffb62e","e94b29"],
 	["rice","Рис жасмин",0,5,9,"bag","42b58c","f5e4bd"],
@@ -68,7 +73,8 @@ const ITEMS = [
 	["nuts","Миндаль",10,11,22,"bag","645035","e8ce9b"],
 	["cookie","Печенье овсяное",10,5,11,"carton","b46734","f0d383"],
 	["wafer","Вафли с какао",10,6,12,"brick","843c33","ffdb84"],
-	["candy","Мармелад",10,5,12,"chips","813750","e7b6ac"]
+	["candy","Мармелад",10,5,12,"chips","813750","e7b6ac"],
+	["wheat","Пшеница",0,4,8,"bag","994633","ffcc63"]
 ]
 
 static func create() -> Dictionary:

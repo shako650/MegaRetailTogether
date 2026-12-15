@@ -44,7 +44,7 @@ func _data():
 	for key in ["wages","staff_until","staff_sales","promo_sales"]: m.s.stats.erase(key)
 	check(m.save(SAVE),"write old format")
 	m = Store.new()
-	check(m.restore(SAVE) and m.s.version==6 and m.s.prices.tea==14 and m.s.stats.wages==0,"upgrade 08")
+	check(m.restore(SAVE) and m.s.version==7 and m.s.prices.tea==14 and m.s.stats.wages==0,"upgrade 08")
 	check(not m.act("order","tea") and not m.act("unlock",5),"cold stock locked")
 	m.s.cash = 90
 	check(not m.act("install","cart") and m.s.cash==90,"reject unaffordable")
@@ -72,7 +72,7 @@ func _data():
 	check(m.s.queue==[81] and m.s.guests[82].mode=="staff","cashier takes next waiting guest")
 	m.arrived(82)
 	m.tick(2)
-	check(m.s.queue==[81] and m.act("serve") and m.s.stats.revenue==22,"independent lanes")
+	check(m.s.queue==[81] and m.act("scan") and m.act("pay") and m.s.stats.revenue==22,"independent lanes")
 	m = Store.new()
 	m.act("install","cart")
 	m.act("lift",1)
@@ -162,6 +162,7 @@ func _test():
 	m.act("order","water")
 	m.act("lift",m.s.next-1)
 	for i in 6: m.act("slot",cooler,18+i)
+	check(m.hand().items.size()==6 and m.act("drop",Vector3.ZERO),"keep half case of water")
 	face(Vector3(-5.44,0,8.39),Vector3(-5.44,1.21,5.25))
 	await photo("display")
 	var nav:RID = game.get_world_3d().navigation_map

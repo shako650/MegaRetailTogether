@@ -63,7 +63,7 @@ func _test():
 	m.act("open")
 	m.s.guests[90] = {"id":90,"mode":"ready","cart":[{"sku":"corn","price":11}], "scanned":0}
 	m.s.queue.append(90)
-	check(m.act("serve") and m.s.dirty_till and not m.act("wipe"),"sale allowed, cleaning waits")
+	check(m.act("scan") and m.act("pay") and m.s.dirty_till and not m.act("wipe"),"sale allowed, cleaning waits")
 	m.s.guests.clear()
 	m.act("close")
 	check(m.s.stats.revenue==11 and m.act("next") and m.can_wipe(),"dirt persists past shift")

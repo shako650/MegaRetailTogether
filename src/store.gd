@@ -16,7 +16,8 @@ const LEGACY_FILE = "user://retail_v1.sav"
 const PREVIOUS_FILE = "user://retail_v3.sav"
 const CARE_FILE = "user://retail_v4.sav"
 const DISTRICT_FILE = "user://retail_v5.sav"
-const FILE = "user://retail_v6.sav"
+const SUPPLIES_FILE = "user://retail_v6.sav"
+const FILE = "user://retail_v7.sav"
 const RACK_PRICE = 160
 const AD_FEE = 12
 const DOCKS = 12
@@ -44,7 +45,7 @@ func _init(relax:bool=false, teach:bool=false):
 	var prices := {}
 	for sku in goods:
 		prices[sku] = goods[sku].price
-	s = {"version":6,"business":Business.initial(),"upgrades":{},"cart_pos":Layout.CART_START,"basket":{},"read":{},"cash":1000,"day":1,"relax":relax,"phase":"prep","minutes":480.0,
+	s = {"version":7,"mop_owner":0,"business":Business.initial(),"upgrades":{},"cart_pos":Layout.CART_START,"basket":{},"read":{},"cash":1000,"day":1,"relax":relax,"phase":"prep","minutes":480.0,
 		"prices":prices,"groups":[0,1],"racks":[],"floor":{},"hands":{},"next":1,
 		"guests":{},"queue":[],"delay":0.0,"stats":_empty_stats(),"history":[],
 		"player":Layout.START,"yaw":0.0,"pitch":-0.09}
@@ -72,7 +73,7 @@ func tutorial_step() -> String:
 		"open","closing":
 			if progress.served: return "finish" if s.phase=="open" else ""
 			if not front().is_empty():
-				return "register_hands" if hand() else "checkout"
+				return "register_hands" if hand() or s.mop_owner==LOCAL else "checkout"
 			return "wait" if s.phase=="open" else ""
 	if progress.stocked and progress.ordered: return "open"
 	if not progress.ordered: return "order"
@@ -192,11 +193,14 @@ func reputation() -> int:
 	return s.get("reputation",50)
 
 static func _carton(sku:String) -> Array:
-	return [sku,sku,sku,sku,sku,sku]
+	var items := []
+	items.resize(Catalog.pack_size(sku))
+	items.fill(sku)
+	return items
 
 func box_cost(sku:String) -> int:
 	if s.relax or not goods.has(sku): return 0
-	return supply_price(sku)*6
+	return supply_price(sku)*Catalog.pack_size(sku)
 
 func available(sku:String) -> bool:
 	return goods.has(sku) and goods[sku].group in s.groups
@@ -209,7 +213,7 @@ func free_docks() -> Array:
 	return result
 
 func order_line_total(sku:String,qty:int) -> int:
-	return qty*(box_cost(sku)-6) if not s.relax and goods.has(sku) and qty>=3 else qty*box_cost(sku)
+	return qty*(box_cost(sku)-Catalog.pack_size(sku)) if not s.relax and goods.has(sku) and qty>=3 else qty*box_cost(sku)
 
 func quote(draft:Dictionary) -> Dictionary:
 	var total := 0
@@ -243,9 +247,9 @@ func _deliver(draft:Dictionary) -> bool:
 		var qty:int = draft[sku]
 		var costs := []
 		if not s.relax:
-			var paid:int = order_line_total(sku,qty)/(6*qty)
+			var paid:int = order_line_total(sku,qty)/(Catalog.pack_size(sku)*qty)
 			if paid!=goods[sku].cost:
-				costs.resize(6)
+				costs.resize(Catalog.pack_size(sku))
 				costs.fill(paid)
 		for n in qty:
 			_floor_add(_carton(sku),true,points[index],0,costs.duplicate())
@@ -366,6 +370,7 @@ func facing(sku:String,from:Vector3) -> Dictionary:
 
 func task_active(task:Dictionary) -> bool:
 	if task.is_empty(): return false
+	if task.type=="mop_stand": return not s.mop_owner
 	if task.type=="mud": return s.get("mud",{}).has(task.id)
 	if task.type=="cardboard": return s.get("cardboard",{}).has(task.id)
 	if task.type=="wipe": return can_wipe()
@@ -473,7 +478,16 @@ func act(op:String, a:Variant=null, b:Variant=null, actor:int=LOCAL) -> bool:
 	if actor<1 or actor>4:
 		return false
 	var held := hand(actor)
+	if s.mop_owner==actor and op in ["lift","unpack","slot","pin","straighten","wipe","tidy_cardboard","scan","pay"]:
+		return false
 	match op:
+		"take_mop":
+			if held or s.mop_owner: return false
+			s.mop_owner = actor
+		"return_mop":
+			if s.mop_owner!=actor: return false
+			s.mop_owner = 0
+			notice.emit("Швабра на складе")
 		"pin":
 			if held or not a is int or not b is int or a<0 or a>=s.racks.size() or b<0 or b>=4: return false
 			var rack:Dictionary = s.racks[a]
@@ -543,7 +557,7 @@ func act(op:String, a:Variant=null, b:Variant=null, actor:int=LOCAL) -> bool:
 		"straighten":
 			if held or not a is int or not b is int or not _straighten(a,b): return false
 		"mop":
-			if held or not s.get("mud",{}).erase(a): return false
+			if s.mop_owner!=actor or not s.get("mud",{}).erase(a): return false
 			notice.emit("Следы смыты")
 		"tidy_cardboard":
 			if held or not s.get("cardboard",{}).erase(a): return false
@@ -700,7 +714,7 @@ func act(op:String, a:Variant=null, b:Variant=null, actor:int=LOCAL) -> bool:
 			s.minutes = 480.0
 			s.day += 1
 			s.read = {}
-		"scan","pay","serve":
+		"scan","pay":
 			var guest := front()
 			if guest.is_empty() or guest.cart.is_empty() or not held.is_empty():
 				return false
@@ -709,14 +723,13 @@ func act(op:String, a:Variant=null, b:Variant=null, actor:int=LOCAL) -> bool:
 					return false
 				guest.scanned += 1
 			else:
-				if op=="serve": guest.scanned = guest.cart.size()
 				if guest.scanned!=guest.cart.size():
 					return false
 				_settle(guest,false)
 		_:
 			return false
 	changed.emit()
-	sound.emit("pay" if op=="serve" else op)
+	sound.emit(op)
 	return true
 
 func _settle(guest:Dictionary,automatic:bool):
@@ -1185,7 +1198,7 @@ func _valid_equipment(data:Dictionary) -> bool:
 	return true
 
 static func continue_path() -> String:
-	for path in [FILE,DISTRICT_FILE,CARE_FILE,PREVIOUS_FILE,LEGACY_FILE]:
+	for path in [FILE,SUPPLIES_FILE,CARE_FILE,PREVIOUS_FILE,LEGACY_FILE]:
 		if FileAccess.file_exists(path): return path
 	return FILE
 
@@ -1214,8 +1227,8 @@ func restore(path:String=FILE) -> bool:
 		for sku in ["tea","pink","latte"]: data.prices[sku] = goods[sku].price
 	if data.get("version")==3: data.version = 4
 	# A live store may already have cleaning data, while an older save has none.
-	var required := s.keys().filter(func(key): return key not in ["cardboard","cardboard_next","dirty_till","mud","neighbors","reputation","business"])
-	if data.get("version") not in [4,5,6] or not data.has_all(required):
+	var required := s.keys().filter(func(key): return key not in ["mop_owner","cardboard","cardboard_next","dirty_till","mud","neighbors","reputation","business"])
+	if data.get("version") not in [4,5,6,7] or not data.has_all(required):
 		return false
 	if data.cash<0 or data.racks.size()<10 or data.racks.size()>Layout.RACKS.size():
 		return false
@@ -1230,6 +1243,11 @@ func restore(path:String=FILE) -> bool:
 		for sku in goods:
 			if not data.prices.has(sku): data.prices[sku] = goods[sku].price
 		data.version = 6
+	if data.version==6:
+		data.version = 7
+		data.mop_owner = 0
+		if not data.prices.has("wheat"): data.prices.wheat = goods.wheat.price
+	if data.get("mop_owner") not in [0,1,2,3,4] or data.hands.has(data.mop_owner): return false
 	if not Business.valid(data): return false
 	if data.business.get("supplier",0) not in [0,1,2]: return false
 	if data.business.get("selfpay",false) and not data.upgrades.has("till"): return false
@@ -1396,14 +1414,14 @@ func restock_draft() -> Dictionary:
 		if not available(sku): continue
 		var stock:int = counts[sku].reserve+counts[sku].shelf
 		var target := clampi(sales.get(sku,{}).get("qty",0)+misses.get(sku,0),3,12)
-		var shortfall:int = target-stock-6*s.basket.get(sku,0)
+		var shortfall:int = target-stock-Catalog.pack_size(sku)*s.basket.get(sku,0)
 		if shortfall>0: candidates.append([sku,shortfall])
 	candidates.sort_custom(func(a,b): return a[1]>b[1])
 	var draft:Dictionary = s.basket.duplicate()
 	var slots := free_docks().size()
 	for pair in candidates:
 		var sku:String = pair[0]
-		for i in ceili(pair[1]/6.0):
+		for i in ceili(float(pair[1])/Catalog.pack_size(sku)):
 			var next := draft.duplicate()
 			next[sku] = next.get(sku,0)+1
 			var q := quote(next)

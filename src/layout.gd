@@ -17,6 +17,7 @@ const RACKS = [
 const PROMO = 12
 const COOLER = 13
 const SECOND = Vector3(7.0,0,-3.3)
+const MOP_STAND = Vector3(6.56,0,-13.21)
 const CART_START = Vector3(7.0,0,-10.0)
 const BAYS = [Vector3(9.44,0,-9.76),Vector3(-8.52,0,-12.65),Vector3(-5.4,0,-12.65)]
 
@@ -46,6 +47,11 @@ static func slot_point(rack:int, slot:int) -> Vector3:
 static func dock_point(i:int) -> Vector3:
 	return Vector3(-0.5+(i%6)*1.12,0,-9.6-floori(i/6.0)*1.7)
 
+static func dock_name(point:Vector3) -> String:
+	for i in 12:
+		if point.is_equal_approx(dock_point(i)): return "Р%02d" % (12-i)
+	return ""
+
 static func walkable(p:Vector3, margin:float=0.46,up:Dictionary={},free_sites:Array=[],grid:Dictionary={}) -> bool:
 	var west := -16.7 if up.has("wing") and p.z<=-8.0-margin else -10.5
 	if p.x<west+margin or p.x>10.5-margin or p.z < -13.45+margin or p.z>8.85-margin:
@@ -58,6 +64,7 @@ static func walkable(p:Vector3, margin:float=0.46,up:Dictionary={},free_sites:Ar
 	if p.z < -8.0:
 		if absf(p.x+3.46)<0.14+margin or p.x>9.9-margin: return false
 		if p.x< -3.46 and not (up.has("sales") or up.has("reserve")): return false
+	if blocked(p,MOP_STAND,0.42,0.19,margin): return false
 	if up.has("till") and blocked(p,SECOND,0.7,1.33,margin): return false
 	if up.has("bays") and blocked(p,BAYS[0],0.4,1.45,margin): return false
 	if p.z < -11.85+margin and absf(p.x-8.35)<1.18+margin:

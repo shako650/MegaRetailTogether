@@ -1,4 +1,5 @@
 extends SceneTree
+const Till = preload("res://tests/till.gd")
 
 const Store = preload("res://src/store.gd")
 const L = preload("res://src/layout.gd")
@@ -35,7 +36,7 @@ func compare(remaining:float, ring_first:bool) -> Dictionary:
 		for i in L.CAPACITY:
 			if m.s.racks[r].slots[i]=="corn": m._remove(r,i)
 	guest(m,100,"ready",[{"sku":"pasta","price":16},{"sku":"beans","price":13}],Store.QUEUE_PATIENCE-remaining)
-	if ring_first: m.act("serve")
+	if ring_first: Till.finish(m)
 	else: m._put(0,0,"corn",0)
 	m.tick(3)
 	var customer := guest(m,101,"enter",[])
@@ -44,11 +45,11 @@ func compare(remaining:float, ring_first:bool) -> Dictionary:
 	m.arrived(101)
 	m.tick(2)
 	if ring_first: m._put(0,0,"corn",0)
-	else: m.act("serve")
+	else: Till.finish(m)
 	if customer.mode=="shop":
 		m.arrived(101)
 		m.arrived(101)
-		m.act("serve")
+		Till.finish(m)
 	return {"revenue":m.s.stats.revenue,"walkouts":m.s.stats.walkouts,"stock":m.demand_summary().stock}
 
 func _initialize():
@@ -57,17 +58,17 @@ func _initialize():
 	var b := guest(m,101,"queue",[{"sku":"pasta","price":12}])
 	m.tick(100)
 	check(not a.has("queue_wait") and not b.has("queue_wait"),"walking does not use patience")
-	check(not m.act("serve"),"no checkout before arrival")
+	check(not Till.finish(m),"no checkout before arrival")
 	m.arrived(101)
 	m.tick(10)
 	check(b.queue_wait==10 and not a.has("queue_wait"),"back of line starts waiting in place")
 	m.arrived(100)
 	m.s.hands[Store.LOCAL] = {"items":["corn"],"box":false,"angle":0}
-	check(not m.act("serve") and a.scanned==0,"hands full cannot settle")
+	check(not Till.finish(m) and a.scanned==0,"hands full cannot settle")
 	m.s.hands.clear()
 	m.s.prices.corn = 2
-	check(m.act("serve") and m.s.cash==1030 and m.s.stats.sold==2 and m.s.stats.visits==1,"one action at locked prices")
-	check(not m.act("serve") and m.s.queue==[101],"one action cannot charge twice")
+	check(Till.finish(m) and m.s.cash==1030 and m.s.stats.sold==2 and m.s.stats.visits==1,"scan and pay at locked prices")
+	check(not Till.finish(m) and m.s.queue==[101],"one action cannot charge twice")
 	m.arrived(101)
 	check(b.queue_wait==10 and m.queue_remaining()==18.0,"no reset when advancing to register")
 	m.tick(10)

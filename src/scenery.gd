@@ -16,6 +16,8 @@ var sun:DirectionalLight3D
 var register_total:Label3D
 var register_cash:Label3D
 var register_time:Label3D
+var register_progress:Label3D
+var parked_mop:MeshInstance3D
 var clocks := []
 var last_minute := -1
 var sign:Label3D
@@ -302,7 +304,7 @@ func _register():
 	k.box(Vector3(-0.556,1.339,-0.417),Vector3(0.019,0.147,0.139),"64b2a1",Vector3(0,0,0.274))
 	k.box(Vector3(0.582,1.608,1.21),Vector3(0.015,0.057,0.735),"45706c")
 	k.finish(self,p)
-	label3(p+Vector3(0.595,1.61,1.345),"Рябина   /   Касса",0.04,LIGHT,PI/2)
+	register_progress = label3(p+Vector3(0.595,1.61,1.304),"Рябина   /   Касса",0.037,LIGHT,PI/2)
 	register_time = label3(p+Vector3(0.595,1.61,0.959),"08:00",0.042,LIGHT,PI/2)
 	register_total = label3(p+Vector3(0.583,1.467,1.21),"",0.116,MINT,PI/2)
 	register_cash = label3(p+Vector3(0.583,1.306,1.21),"",0.049,LIGHT,PI/2)
@@ -333,6 +335,8 @@ func _dock():
 		k.box(Vector3(1.82,y,-8.01),Vector3(6.64,0.107,0.085),ORANGE if y>0.3 else INK)
 	for i in 12:
 		var p := L.dock_point(i)
+		var tag := label3(p+Vector3(0.39,0.017,0),L.dock_name(p),0.137,"fff4c4")
+		tag.rotation = Vector3(-PI/2,PI/2,0)
 		for dx in [-0.477,0.477]:
 			k.box(p+Vector3(dx,0.017,0),Vector3(0.04,0.018,0.94),"fff4c4")
 			k.box(p+Vector3(0,0.017,dx),Vector3(0.98,0.018,0.04),"fff4c4")
@@ -354,6 +358,29 @@ func _dock():
 	for y in [3.51,3.632]:
 		k.cyl(Vector3(-3.22,y,-10.691),0.084,5.44,"899193",Vector3(PI/2,0,0))
 	k.finish(self)
+
+	_cleaning_station()
+
+func _cleaning_station():
+	var p := L.MOP_STAND
+	body(p+Vector3.UP*0.98,Vector3(0.78,1.96,0.37),"mop_stand")
+	k.box(Vector3(0,1.02,-0.146),Vector3(0.75,1.95,0.065),INK)
+	k.box(Vector3(0,1.01,-0.104),Vector3(0.707,1.87,0.031),"57716d")
+	k.box(Vector3(0,1.85,-0.078),Vector3(0.71,0.196,0.032),CREAM)
+	k.box(Vector3(0,0.055,0.01),Vector3(0.756,0.08,0.348),INK)
+	for y in [0.42,1.43]:
+		k.box(Vector3(0,y,-0.04),Vector3(0.21,0.065,0.103),INK)
+		for side in [-1,1]:
+			k.cyl(Vector3(0.047*side,y,0.031),0.044,0.067,"e9dfc5")
+	k.finish(self,p)
+	label3(p+Vector3(0,1.85,-0.055),"УБОРКА",0.108,INK)
+	k.box(Vector3(0,0.119,0.03),Vector3(0.55,0.043,0.19),"c6e4da")
+	k.box(Vector3(0,0.155,0.03),Vector3(0.49,0.04,0.138),"225758")
+	k.cyl(Vector3(0,0.201,0.03),0.077,0.102,INK,Vector3(0,0,PI/2))
+	k.cyl(Vector3(0,0.916,0.03),0.034,1.44,"d6dada")
+	k.cyl(Vector3(0,1.565,0.03),0.049,0.216,"174342")
+	k.cyl(Vector3(0,1.483,0.03),0.051,0.026,MINT)
+	parked_mop = k.finish(self,p)
 
 var finishes := {}
 func surface(at:Vector3,size:Vector3,key:String,tint:String,repeat:Vector2,rot:=Vector3.ZERO) -> MeshInstance3D:

@@ -1,4 +1,5 @@
 extends SceneTree
+const Till = preload("res://tests/till.gd")
 const Store = preload("res://src/store.gd")
 const L = Store.Layout
 const SAVE = "user://own-store-test.sav"
@@ -205,7 +206,7 @@ func full_store():
 		m.tick(1.0/30)
 		game.crowd.advance(m,1.0/30)
 		if g.pos.x < -11: west = true
-		if m.front(): m.act("serve")
+		if m.front(): Till.finish(m)
 		if m.s.guests.is_empty(): break
 	check(total==864 and m.metrics().count==863,"full capacity and inventory after sale")
 	check(west and game.crowd.recoveries==0 and m.s.stats.sold==1 and m.s.guests.is_empty(),"wing to till to exit")

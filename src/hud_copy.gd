@@ -32,7 +32,17 @@ static func describe(model,hit:Dictionary) -> Dictionary:
 	if h:
 		title = model.goods[h.items[0]].title
 		meta = package(h.items) if box else ""
+	if model.s.mop_owner==model.LOCAL:
+		title = "Швабра"
+		if kind=="mud": actions.append(["ЛКМ / E","Вымыть следы"])
+		if kind=="mop_stand": actions.append(["ЛКМ / E","Повесить"])
+		actions.append(["ПКМ","Вернуть на склад"])
+		return {"title":title,"meta":meta,"alert":alert,"actions":actions,"focus":kind!=""}
 	match kind:
+		"mop_stand":
+			title = "Швабра"
+			if h: alert = "Освободите руки"
+			else: actions = [["ЛКМ / E","Взять"]]
 		"move_grid":
 			title = "Перестановка"
 			if not hit.ok: alert = "Оставьте место для прохода"
@@ -43,7 +53,7 @@ static func describe(model,hit:Dictionary) -> Dictionary:
 			actions = [["G","Перенести"]]
 		"mud":
 			title = "Следы на полу"
-			actions = [["ЛКМ / E","Вымыть шваброй"]]
+			actions = [["ЛКМ / E","Найти швабру на складе"]]
 		"cardboard":
 			title = "Пустая коробка"
 			actions = [["ЛКМ / E","Убрать картон"]]
@@ -107,18 +117,23 @@ static func describe(model,hit:Dictionary) -> Dictionary:
 				actions = [["ЛКМ / E","Протереть"]]
 			elif not guest:
 				title = "Покупатель подходит" if model.s.queue else "Касса свободна"
+			elif guest.scanned<guest.cart.size():
+				var line:Dictionary = guest.cart[guest.scanned]
+				title = model.goods[line.sku].title
+				meta = "%s   ·   %d из %d" % ["В подарок" if line.get("gift",false) else rubles(line.price),guest.scanned+1,guest.cart.size()]
+				actions = [["ЛКМ / E","Пробить товар"]]
 			else:
 				title = "К оплате"
-				meta = "%d шт.   ·   %s" % [guest.cart.size(),rubles(model.cart_total(guest))]
-				actions = [["ЛКМ / E","Обслужить"]]
+				meta = "%d шт.   ·   %s" % [guest.cart.size(),rubles(model.receipt(guest))]
+				actions = [["ЛКМ / E","Принять оплату"]]
 		"sign":
 			if not box: actions = [["E","Открыть планшет"]]
 		_:
 			match hit.get("reason",""):
 				"one": alert = "На торце можно выставить только один вид товара"
-				"drinks": alert = "В этот холодильник ставят только напитки"
+				"drinks": alert = "Для напитков и молочных продуктов"
 				"back": alert = "Подойдите с другой стороны"
-				"full": alert = "Стеллаж заполнен"
+				"row_full": alert = "В этом ряду нет места для товара"
 	if h:
 		if box: actions.append(["E","Достать" if kind=="rack" else "Достать товар"])
 		actions.append(["ПКМ","На пол" if kind=="rack" else ("Поставить коробку" if box else "Положить")])

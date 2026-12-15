@@ -38,7 +38,7 @@ func _initialize():
 	check(returned!=-1 and guest.cart.is_empty(),"walkout keeps cost")
 	if returned!=-1:
 		buyer(m,0,returned,81)
-		check(m.save(SAVE) and m.restore(SAVE) and m.act("serve"),"settle restored checkout")
+		check(m.save(SAVE) and m.restore(SAVE) and m.act("scan") and m.act("pay"),"settle restored checkout")
 		check(m.s.stats.cost==5 and m.s.stats.sales.corn.cost==5 and m.operating_profit(m.s.stats)==6,"real margin")
 	DirAccess.remove_absolute(SAVE)
 	print("Stock cost: ",failures," failed")

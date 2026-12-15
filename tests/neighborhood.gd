@@ -1,4 +1,5 @@
 extends SceneTree
+const Till = preload("res://tests/till.gd")
 const Store = preload("res://src/store.gd")
 const L = Store.Layout
 const SAVE = "user://neighborhood-test.sav"
@@ -90,7 +91,7 @@ func _test():
 		game.crowd.advance(m,0.05)
 		if m.front(): break
 	check(m.front() and game.crowd.recoveries==0,"checkout after move")
-	m.act("serve")
+	Till.finish(m)
 	for i in 500:
 		game.crowd.advance(m,0.05)
 		if not m.s.guests: break
@@ -104,8 +105,17 @@ func _test():
 	face(at-Vector3(0,0,1.38),at+Vector3.UP*0.026)
 	await photo("mud")
 	game.interact(true)
+	check(m.s.mud and game.ui.locator.item.get("type")=="mop_stand","guide to warehouse before wiping")
+	face(L.MOP_STAND+Vector3.BACK*1.65,L.MOP_STAND+Vector3.UP)
+	game.interact(false)
+	check(m.s.mop_owner==1 and not game.world.parked_mop.visible and game.inventory.held_mop.visible,"pick up mop via ray")
+	face(at-Vector3(0,0,1.38),at+Vector3.UP*0.026)
+	game.interact(true)
 	check(not m.s.mud and game.inventory.mop and game.inventory.mop.visible,"mop via ray")
 	await photo("mop")
+	face(L.MOP_STAND+Vector3.BACK*1.65,L.MOP_STAND+Vector3.UP)
+	game.interact(true)
+	check(not m.s.mop_owner and game.world.parked_mop.visible,"return mop")
 	m.act("close")
 	game._command("next")
 	check(m.s.day==3,"third day")

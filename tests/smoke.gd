@@ -93,7 +93,7 @@ func _test():
 	game.set_physics_process(false)
 	var m = game.store
 	m.rng.seed = 41
-	check(game.eye.current and game.world.built==10 and game.inventory.products.meshes.size()==64,"shop")
+	check(game.eye.current and game.world.built==10 and game.inventory.products.meshes.size()==65,"shop")
 	var visible_count := 0
 	for batch in game.inventory.batches.values():
 		visible_count += batch.visible_instance_count
@@ -149,12 +149,18 @@ func _test():
 			m = game.store
 			check(m.queue_remaining()==7 and m.front().cart.size()==2,"restore mid-queue and retain locked prices")
 		var before:int = m.s.cash
-		if keyboard:
-			press(KEY_E)
-		else:
-			click.button_index = MOUSE_BUTTON_LEFT
-			game._input(click)
-		check(m.s.cash==before+23 and m.s.queue.is_empty() and m.s.guests[900].cart.is_empty(),"entire basket via "+("E" if keyboard else "LMB"))
+		click.button_index = MOUSE_BUTTON_LEFT
+		for i in 3:
+			if keyboard: press(KEY_E)
+			else: game._input(click)
+			if i==2: break
+			check(m.s.cash==before and m.front().scanned==i+1 and not m.act("serve"),"one item per action, no early payment")
+			if i==0 and keyboard:
+				game._command("save")
+				game._command("continue")
+				m = game.store
+				check(m.front().scanned==1 and game.world.register_total.text=="11 ₽","resume partial receipt")
+		check(m.s.cash==before+23 and m.s.queue.is_empty() and m.s.guests[900].cart.is_empty(),"single payment via "+("E" if keyboard else "LMB"))
 		m.s.guests.erase(900)
 	m.rng.seed = 920
 	var max_line := 0
@@ -182,8 +188,32 @@ func _test():
 	check(not game.world.rack_nodes[10].visual.visible and game.world.rack_nodes[10].body.collision_layer==0,"reset upgraded shop")
 	game.store.tick(999.0)
 	check(game.store.s.guests.is_empty(),"relax")
+	# Keep aiming at the same shelf after the last front and rear spaces fill.
+	var served:int = m.s.stats.visits
+	m = game.store
+	m.act("order","corn")
+	m.act("lift",2)
+	face(L.RACKS[0]+Vector3(0,0,2.1),L.slot_point(0,3)+Vector3.UP*0.14)
+	click.button_index = MOUSE_BUTTON_LEFT
+	for i in 3: game._input(click)
+	var after_front:Dictionary = m.s.duplicate(true)
+	game._input(click)
+	check(m.s==after_front and m.hand().items.size()==3 and game.target.get("reason")=="row_full" and not game.inventory.ghost.visible,"extra click stays on the aimed row")
+	check(m.act("deep"),"enable rear slots")
+	for i in 3: game._input(click)
+	check(not m.hand() and m.s.racks[0].slots.slice(24,30).count("corn")==3,"use rear spaces on same shelf")
+	m.act("order","corn")
+	m.act("lift",m.s.next-1)
+	for i in 3: game._input(click)
+	var after_rear:Dictionary = m.s.duplicate(true)
+	game._input(click)
+	check(m.s==after_rear and m.hand().items.size()==3 and game.target.get("reason")=="row_full","full double shelf")
+	face(L.RACKS[0]+Vector3(0,0,2.1),L.slot_point(0,4+L.LANES)+Vector3.UP*0.14)
+	check(game.ui.hud.prompt.alert.contains("рис"),"manual change of shelf warns about rice")
+	game._input(click)
+	check(m.s.racks[0].slots[10]=="corn","explicit placement on different row remains possible")
 	DirAccess.remove_absolute(SAVE)
-	print("Smoke: %d checks, %d failed, queue peak %d, recoveries %d, served %d" % [count,failed,max_line,game.crowd.recoveries,m.s.stats.visits])
+	print("Smoke: %d checks, %d failed, queue peak %d, recoveries %d, served %d" % [count,failed,max_line,game.crowd.recoveries,served])
 	game.queue_free()
 	await process_frame
 	quit(1 if failed else 0)

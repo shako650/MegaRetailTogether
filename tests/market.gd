@@ -18,7 +18,7 @@ func buyer(m) -> Dictionary:
 
 func _initialize():
 	var m := Store.new()
-	check(m.act("supplier",1) and m.box_cost("corn")==42 and m.act("supplier",2) and m.box_cost("water")==6*(m.goods.water.cost-1),"supplier switch")
+	check(m.act("supplier",1) and m.box_cost("corn")==42 and m.act("supplier",2) and m.box_cost("water")==12*(m.goods.water.cost-1),"supplier switch")
 	check(m.act("order","corn") and not m.act("supplier",0),"terms fixed")
 	check(m.act("pin",0,0) and m.act("deal","corn") and m.act("pair","corn") and m.retail("corn")==11,"pair replaces discount")
 	check(m.act("open"),"open")
@@ -29,9 +29,10 @@ func _initialize():
 	m.arrived(101)
 	m.tick(21)
 	check(m.save(SAVE) and m.restore(SAVE) and m.queue_remaining()==7,"queue")
+	check(m.act("scan") and not m.act("pay"),"partial receipt includes unscanned gift")
 	m.tick(8)
 	check(m.s.stats.walkouts==1 and m.s.cash==cash and m.metrics().count==before and not m.demand_summary().stock,"two returned")
-	check(m.restore(SAVE) and m.act("serve") and not m.act("serve") and m.s.cash==cash+11 and m.s.stats.gifts==1 and m.s.stats.cost==12,"both costs, one charge")
+	check(m.restore(SAVE) and m.act("scan") and not m.act("pay") and m.act("scan") and m.act("pay") and not m.act("pay") and m.s.cash==cash+11 and m.s.stats.gifts==1 and m.s.stats.cost==12,"both costs, one charge")
 	for i in 6: m._remove(0,i)
 	check(m.s.racks[0].labels[0]=="corn" and m.act("pin",0,0) and m.s.racks[0].labels[0]=="","keep and release sign")
 	m = Store.new()

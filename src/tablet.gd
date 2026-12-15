@@ -35,6 +35,7 @@ var page := HOME
 var group := 0
 var offset := 0
 var cart := false
+var delivery := {}
 var mail := -1
 var history_index := 0
 var counts:Dictionary
@@ -75,6 +76,7 @@ func _ready():
 	hide()
 
 func reset():
+	delivery.clear()
 	local_page = false
 	layout_site = -1
 	page = HOME
@@ -348,10 +350,10 @@ func _items() -> Array:
 		if model.goods[sku].group==group: result.append(sku)
 	return result
 
-func _product(sku:String,y:float):
-	if sku==highlighted_sku: _box(294,y+1,818,62,"e1ede6",7)
-	_icon(Products.icon(model.goods.keys().find(sku)),301,y+8,35,48)
-	_t(model.goods[sku].title,351,y,250,64,18,INK,true)
+func _product(sku:String,y:float,height:int):
+	if sku==highlighted_sku: _box(294,y+1,818,height-2,"e1ede6",7)
+	_icon(Products.icon(model.goods.keys().find(sku)),301,y+(height-44)/2,33,44)
+	_t(model.goods[sku].title,348,y,246,height,18,INK,true)
 
 func _quantity(sku:String,x:float,y:float):
 	var n:int = model.s.basket.get(sku,0)
@@ -384,20 +386,30 @@ func _warehouse():
 	if _categories():
 		_t("Товар",300,162,200,40,16,MUTED)
 		_t("Полка / запас",587,162,132,40,16,MUTED,false,1)
-		_t("За 6 шт.",746,162,151,40,16,MUTED,false,2)
+		_t("В коробке",722,162,98,40,16,MUTED,false,1)
+		_t("Цена",829,162,104,40,16,MUTED,false,2)
 		var i := 0
-		for sku in _items():
-			var y := 202+64*i
+		var items := _items()
+		for sku in items:
+			var height := 55 if items.size()>6 else 64
+			var y := 202+height*i
 			_box(294,y,818,1,LINE)
-			_product(sku,y)
-			_t("%d  /  %d" % [counts[sku].shelf,counts[sku].reserve],588,y,130,64,18,INK,false,1)
-			var change:int = model.supply_price(sku)-model.goods[sku].cost
-			if change and not model.s.relax:
-				_t(_signed(6*change),740,y,63,64,15,ACCENT if change<0 else JAM,true,2)
-			_t(_money(model.box_cost(sku)),804,y,93,64,19,INK,true,2)
-			_quantity(sku,961,y+11)
+			_product(sku,y,height)
+			_t("%d  /  %d" % [counts[sku].shelf,counts[sku].reserve],588,y,130,height,18,INK,false,1)
+			var units := Catalog.pack_size(sku)
+			_t("%d шт." % units,722,y,98,height,18,INK,false,1)
+			var change:int = (model.supply_price(sku)-model.goods[sku].cost)*units
+			var diff:bool = change!=0 and not model.s.relax
+			if diff:
+				_t(_signed(change),824,y+height/2,109,23,14,ACCENT if change<0 else JAM,true,2)
+			_t(_money(model.box_cost(sku)),824,y,109,height-19 if diff else height,19,INK,true,2)
+			_quantity(sku,961,y+(height-42)/2)
 			i += 1
-		_t("В свободной сортировке все поставки бесплатны." if model.s.relax else Store.Market.TERMS[provider]+" за коробку   ·   От трёх одинаковых ещё −6 ₽ за каждую",296,587,808,40,16,MUTED)
+		if delivery and model.task_active(delivery):
+			_t("Доставлено на склад   ·   %d кор.   ·   %d шт." % [delivery.boxes,delivery.units],298,588,515,41,17,ACCENT,true)
+			_b("Найти на складе   ·   "+delivery.dock,815,588,295,41,host._cmd.bind("locate",delivery),ACCENT,WHITE,17,"FindDelivery")
+		else:
+			_t("В свободной сортировке все поставки бесплатны." if model.s.relax else Store.Market.TERMS[provider]+" за шт.   ·   От трёх одинаковых коробок ещё −1 ₽ за шт.",296,587,820,40,16,MUTED)
 	_box(28,543,235,74,SOFT,12)
 	_t("Разгрузка",39,547,212,29,16,MUTED,false,1)
 	_t("Свободно %d из %d" % [model.free_docks().size(),Store.DOCKS],39,576,212,34,18,INK,true,1)
@@ -415,7 +427,7 @@ func _checkout():
 		_box(33,y,689,1,LINE)
 		var qty:int = model.s.basket[sku]
 		_t(model.goods[sku].title,37,y,250,56,18,INK,true)
-		_t("%d шт." % (6*qty),292,y,86,56,17,MUTED)
+		_t("%d шт." % (Catalog.pack_size(sku)*qty),292,y,86,56,17,MUTED)
 		_quantity(sku,393,y+7)
 		_t(_money(model.order_line_total(sku,qty)),555,y,155,56,19,INK,true,2)
 	_pages(keys.size(),6,267,576)
@@ -444,8 +456,16 @@ func _checkout():
 	_b("Оформить заказ",777,486,315,57,_buy,ACCENT,WHITE,19,"Checkout").disabled = not valid
 
 func _buy():
+	var first:int = model.s.next
+	var boxes:int = quote.boxes
 	host._cmd("checkout")
-	if model.s.basket.is_empty(): _cart(false)
+	if model.s.basket or not model.s.floor.has(first): return
+	var obj:Dictionary = model.s.floor[first]
+	var units := 0
+	for id in range(first,first+boxes): units += model.s.floor[id].items.size()
+	delivery = {"type":"box","id":first,"sku":obj.items[0],"point":obj.pos+Vector3.UP*0.52,
+		"dock":Store.Layout.dock_name(obj.pos),"boxes":boxes,"units":units}
+	_cart(false)
 
 func _price():
 	_t("Розничные цены",32,87,440,64,28,INK,true)
@@ -454,24 +474,26 @@ func _price():
 	for col in [["Товар",295,173],["Закупка / сосед",549,150],["Обычная цена",712,173],["Маржа",904,80],["Акции",985,128]]:
 		_t(col[0],col[1],162,col[2],40,16,MUTED,false,0 if col[1]==295 else 1)
 	var i := 0
-	for sku in _items():
-		var y := 202+64*i
+	var items := _items()
+	for sku in items:
+		var height := 55 if items.size()>6 else 64
+		var y := 202+height*i
 		_box(294,y,818,1,LINE)
-		_product(sku,y)
+		_product(sku,y,height)
 		var price:int = model.s.prices[sku]
 		var cost:int = model.supply_price(sku)
 		var sale:int = model.retail(sku)
 		var rival := Store.Market.rival(model.s.day,sku,model.goods[sku].price)
-		_t(_money(cost)+"  /  "+_money(rival),552,y,146,64,17,INK,false,1)
+		_t(_money(cost)+"  /  "+_money(rival),552,y,146,height,17,INK,false,1)
 		var pair:bool = model.s.stats.get("pairs",{}).has(sku)
 		var margin:int = sale-cost*(2 if pair else 1)
-		_b("−",705,y+11,43,42,host._cmd.bind("price",sku,price-1),SOFT,INK,23,"Down_"+sku).disabled = price<=1
-		_t(_money(price),749,y,100,64,19,INK,true,1)
-		_b("+",850,y+11,43,42,host._cmd.bind("price",sku,price+1),SOFT,INK,22,"Up_"+sku).disabled = price>=model.goods[sku].price*3
-		_t(_signed(margin),900,y,86,64,17,ACCENT if margin>0 else JAM,true,1)
+		_b("−",705,y+(height-42)/2,43,42,host._cmd.bind("price",sku,price-1),SOFT,INK,23,"Down_"+sku).disabled = price<=1
+		_t(_money(price),749,y,100,height,19,INK,true,1)
+		_b("+",850,y+(height-42)/2,43,42,host._cmd.bind("price",sku,price+1),SOFT,INK,22,"Up_"+sku).disabled = price>=model.goods[sku].price*3
+		_t(_signed(margin),900,y,86,height,17,ACCENT if margin>0 else JAM,true,1)
 		var active:bool = model.s.stats.get("deals",{}).has(sku)
-		_b(_money(sale) if active else "−20%",986,y+11,65,42,host._cmd.bind("deal",sku),JAM if active else SOFT,WHITE if active else INK,17,"Deal_"+sku).disabled = price<=1 or model.s.relax or model.s.phase=="closing"
-		_b("1+1",1056,y+11,58,42,host._cmd.bind("pair",sku),JAM if pair else SOFT,WHITE if pair else INK,17,"Pair_"+sku).disabled = model.s.relax or model.s.phase=="closing"
+		_b(_money(sale) if active else "−20%",986,y+(height-42)/2,65,42,host._cmd.bind("deal",sku),JAM if active else SOFT,WHITE if active else INK,17,"Deal_"+sku).disabled = price<=1 or model.s.relax or model.s.phase=="closing"
+		_b("1+1",1056,y+(height-42)/2,58,42,host._cmd.bind("pair",sku),JAM if pair else SOFT,WHITE if pair else INK,17,"Pair_"+sku).disabled = model.s.relax or model.s.phase=="closing"
 		i += 1
 	_t("1+1   ·   Вторая упаковка из того же ряда в подарок. Маржа показана за пару.",294,586,820,40,16,MUTED)
 
@@ -749,7 +771,7 @@ func _care():
 		match task.type:
 			"mud":
 				title = "Вымыть пол"
-				place = "Следы у входа"
+				place = "Следы у входа" if model.s.mop_owner else "Сначала возьмите швабру на складе"
 			"cardboard":
 				title = "Пустая коробка"
 				place = "Склад" if task.point.z < -7.82 else "Торговый зал"
@@ -762,7 +784,9 @@ func _care():
 				place = "На полу" if task.type=="floor" else "Стеллаж %d, ряд %d снизу" % [task.id+1,1+Store.Layout.row_of(task.slot)]
 		_t(title,104,y,290,70,19,INK,true)
 		_t(place,425,y,396,70,18,MUTED)
-		_b("Показать в зале",873,y+11,222,47,host._cmd.bind("locate",task),ACCENT,WHITE,17,"Find%d" % i)
+		var need_mop:bool = task.type=="mud" and not model.s.mop_owner
+		if need_mop: task = {"type":"mop_stand","point":Store.Layout.MOP_STAND+Vector3.UP}
+		_b("Найти швабру" if need_mop else "Показать в зале",873,y+11,222,47,host._cmd.bind("locate",task),ACCENT,WHITE,17,"Find%d" % i)
 	if tasks:
 		_t("Метка исчезнет, когда задание выполнено.",38,572,705,49,17,MUTED)
 		_pages(tasks.size(),4,930)
@@ -785,7 +809,8 @@ func _supplies(tasks:Array):
 			var obj:Dictionary = model.s.floor[task.id]
 			if obj.has("bay"): place = "Ячейка "+Store.Equipment.address(obj.bay)
 			elif obj.has("cart"): place = "На тележке"
-		_t(place+"   ·   %d шт." % task.units,386,y,207,70,17,MUTED)
+			elif Store.Layout.dock_name(obj.pos): place = "Разгрузка "+Store.Layout.dock_name(obj.pos)
+		_t(place+"   ·   %d шт." % task.units,386,y,420,70,17,MUTED)
 		var b := _b("Показать полку" if held else "Найти коробку",873,y+11,222,47,host._cmd.bind("locate",task),ACCENT,WHITE,17,"Supply%d" % i)
 		b.disabled = not held and not model.hand().is_empty()
 	_t("Возьмите коробку. Метка укажет место на полке. Снять метку — X.",38,572,839,49,17,MUTED)

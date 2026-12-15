@@ -1,4 +1,5 @@
 extends SceneTree
+const Till = preload("res://tests/till.gd")
 const Store = preload("res://src/store.gd")
 const District = Store.District
 const Fresh = Store.Fresh
@@ -29,8 +30,8 @@ func _legacy():
 	m.s.floor[1].erase("dates")
 	m.s.guests[71] = {"id":71,"mode":"ready","cart":[{"sku":"milk","price":10}],"scanned":0,"queue_wait":21.0}
 	m.s.queue.append(71)
-	check(m.save(SAVE) and m.restore(SAVE) and m.s.version==6,"migrate v4")
-	check(m.front().cart[0].date==3 and m.queue_remaining()==7 and m.act("serve") and m.s.cash==1010,"resume old sale")
+	check(m.save(SAVE) and m.restore(SAVE) and m.s.version==7,"migrate v4")
+	check(m.front().cart[0].date==3 and m.queue_remaining()==7 and Till.finish(m) and m.s.cash==1010,"resume old sale")
 	check(m.s.floor.size()==6 and m.s.floor[1].items==["lime"] and m.s.floor[4].dates==[3] and Fresh.list_stock(m.s).milk.total>1,"date old supply and shelves")
 	var calm := Store.new(true)
 	var counts := calm.inventory_counts()
@@ -92,7 +93,7 @@ func _regulars():
 		m.arrived(g.id)
 		check(m.s.neighbors.watch.reason=="price" and m.demand_summary().price==1,"remembers refusal")
 		for i in 4:
-			if m.front(): m.act("serve")
+			if m.front(): Till.finish(m)
 			m.arrived(g.id)
 		m.act("close")
 		m.tick(0.1)
@@ -115,22 +116,24 @@ func _week():
 			if not m.available(sku) or stock[sku].correct>=4: continue
 			if not m.act("order",sku): continue
 			m.act("lift",m.s.next-1)
-			delivered[sku] = 6
-			for i in 6:
+			delivered[sku] = Store.Catalog.pack_size(sku)
+			for i in delivered[sku]:
 				var at := m.facing(sku,Vector3.ZERO)
 				if not at:
 					m.act("drop",Vector3.ZERO)
 					break
 				m.act("slot",at.id,at.slot)
+		m.act("take_mop")
 		for task in m.care_tasks():
 			if task.type=="mud": m.act("mop",task.id)
+		m.act("return_mop")
 		m.act("open")
 		for t in 240:
 			m.tick(1.0)
 			for id in m.s.guests.keys():
 				m.s.guests[id].pos = m.destination(m.s.guests[id])
 				m.arrived(id)
-			if m.front(): m.act("serve")
+			if m.front(): Till.finish(m)
 			if m.s.phase=="report": break
 		check(m.s.phase=="report" and m.s.cash==cash+m.delta(m.s.stats),"daily cash")
 		var after := m.inventory_counts()

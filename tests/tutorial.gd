@@ -113,6 +113,8 @@ func _test():
 	check(not game.ui.lesson.visible and game.ui.hud.target.get("type")=="till","only the register prompt up close")
 	await photo("checkout")
 	key(KEY_E)
+	check(model.front().scanned==1 and model.s.cash==964,"scan before payment")
+	key(KEY_E)
 	check(model.tutorial_step()=="finish" and model.s.cash==975 and model.operating_profit(model.s.stats)==5,"one real sale")
 	for i in 550:
 		game.crowd.advance(model,0.05)

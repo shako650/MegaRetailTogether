@@ -293,7 +293,8 @@ func _input(event:InputEvent):
 				MOUSE_BUTTON_RIGHT:
 					moving_site = -1
 					repeat_row = -1
-					if not store.hand().is_empty(): store.act("drop",_drop_position())
+					if store.s.mop_owner==Store.LOCAL: store.act("return_mop")
+					elif not store.hand().is_empty(): store.act("drop",_drop_position())
 
 func _turn_view(delta:Vector2):
 	player.rotate_y(delta.x)
@@ -400,7 +401,12 @@ func _aim():
 			obj = inventory.floor_items[id]
 		if kind=="floor" and store.s.floor.has(id) and store.s.floor[id].has("cart"):
 			kind = "cart"
+		if store.s.mop_owner==Store.LOCAL and kind not in ["mud","mop_stand"]:
+			kind = ""
 		match kind:
+			"mop_stand":
+				target = {"type":"mop_stand"}
+				inventory.highlight(obj.position,obj.get_child(0).shape.size*1.02)
 			"cardboard","mud":
 				if not h:
 					target = {"type":kind,"id":id}
@@ -445,17 +451,17 @@ func _rack_focus(id:int,hit:Vector3,h:Dictionary):
 	var rack:Dictionary = store.s.racks[id]
 	var best := -1
 	var distance := 999
-	for j in store.capacity():
+	for j in store.row_slots(row):
 		if h:
 			if not store.fits(id,j,h.items[0]): continue
 		elif rack.slots[j]=="": continue
-		var diff := absi(L.row_of(j)-row)*16+absi(j%6-col)
-		if h and j>=L.CAPACITY: diff += 6
+		var diff := absi(j%L.LANES-col)
+		if h and j>=L.CAPACITY: diff += L.LANES
 		if diff<distance and (h or diff<=1):
 			distance = diff
 			best = j
 	if best<0:
-		if h: target = {"reason":"full"}
+		if h: target = {"reason":"row_full"}
 		elif rack.get("pins",{}).has(row): target = {"type":"pinned","id":id,"slot":row*6}
 		elif site in L.MOVABLE and store.s.phase=="prep": target = {"type":"empty_rack","id":id}
 		return
@@ -504,7 +510,12 @@ func interact(use:bool):
 				inventory.settle(store,r,slot)
 				sounds.package_sound(store.goods[store.s.racks[r].slots[slot]].shape)
 		"sign": change("tablet")
+		"mop_stand":
+			store.act("return_mop" if store.s.mop_owner==Store.LOCAL else "take_mop")
 		"mud":
+			if store.s.mop_owner!=Store.LOCAL:
+				_command("locate",{"type":"mop_stand","point":L.MOP_STAND+Vector3.UP})
+				return
 			var point:Vector3 = store.s.mud[target.id]
 			if store.act("mop",target.id):
 				inventory.scrub(point)
@@ -512,7 +523,19 @@ func interact(use:bool):
 		"cardboard": store.act("tidy_cardboard",target.id)
 		"till":
 			if store.can_wipe(): store.act("wipe")
-			else: store.act("serve")
+			else:
+				var guest:Dictionary = store.front()
+				if not guest: return
+				var index:int = guest.scanned
+				if index==guest.cart.size():
+					store.act("pay")
+				else:
+					var starts := []
+					for item in inventory.counter_items: starts.append(item.position)
+					if store.act("scan"):
+						for i in mini(guest.cart.size(),starts.size()):
+							inventory.slide(i,starts[i])
+				_aim()
 
 func _repeat_place(dt:float):
 	if repeat_row<0: return
