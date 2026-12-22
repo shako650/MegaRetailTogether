@@ -16,6 +16,7 @@ const LOGO = preload("res://art/cart.svg")
 
 signal command(action:String, arg:Variant, extra:Variant)
 var model
+var mobile := false
 var screen := ""
 var last_screen := ""
 var tablet := preload("res://src/tablet.gd").new()
@@ -151,6 +152,8 @@ func update_hud():
 	var hint:String = LESSON_HINTS.get(step,"")
 	if step=="pickup" and locator.item.get("sku","")==Store.TUTORIAL_SKU:
 		hint = "ЛКМ   ·   Возьмите отмеченную коробку"
+	if mobile:
+		hint = hint.replace("Tab","Планшет").replace("ЛКМ / E   ·   ","").replace("ЛКМ   ·   ","").replace("ПКМ   ·   ","")
 	lesson_text.text = hint
 	lesson.size.x = lesson_text.get_minimum_size().x+32
 	lesson.position.y = [72,151,32][preferences.hud]
@@ -236,7 +239,7 @@ func _menu():
 	btn(p,"Свободная сортировка",Rect2(0,459,353,54),_cmd.bind("new",true),"35444e",MILK,19)
 	btn(p,"Настройки",Rect2(0,533,195,48),_cmd.bind("ui","settings"),"26343f",MILK,17)
 	btn(p,"Выход",Rect2(204,533,149,48),_cmd.bind("quit"),"26343f",MILK,17)
-	label(p,"ВЕРСИЯ    0.2     /     WINDOWS   x64",Rect2(0,602,393,31),13,"a3b2bb")
+	label(p,"РЯБИНА    16.2     /     ANDROID   •   ТЕСТ" if mobile else "ВЕРСИЯ    0.2     /     WINDOWS   x64",Rect2(0,602,393,31),13,"a3b2bb")
 
 
 func _center(w:float,h:float) -> Panel:
@@ -259,7 +262,7 @@ func _settings():
 	var p := _center(585,643)
 	panel(p,Rect2(0,0,585,97),INK,7)
 	label(p,"Настройки",Rect2(40,18,505,62),30,MILK,true)
-	var fields := [["Громкость","volume",0,100],["Чувствительность мыши","sense",1,100],["Графика","quality",0,2]]
+	var fields := [["Громкость","volume",0,100],["Скорость обзора" if mobile else "Чувствительность мыши","sense",1,100],["Графика","quality",0,2]]
 	for i in 3:
 		var item:Array = fields[i]
 		var y := 111+i*107
@@ -283,7 +286,7 @@ func _settings():
 		slider.value_changed.connect(refresh)
 		slider.value_changed.connect(func(n:float): _cmd("setting",item[1],int(n)))
 	label(p,"Интерфейс в игре",Rect2(44,425,390,34),20,INK,true)
-	label(p,"F2 в игре",Rect2(418,425,119,34),17,DIM,true,2)
+	label(p,"" if mobile else "F2 в игре",Rect2(418,425,119,34),17,DIM,true,2)
 	for i in 3:
 		var active:bool = preferences.hud==i
 		var tab := btn(p,["Сдержанный","Рябина","Погружение"][i],Rect2(44+168*i,470,158,46),_choose_hud.bind(i),SEA if active else LINE,MILK if active else INK,17)

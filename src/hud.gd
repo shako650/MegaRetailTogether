@@ -13,6 +13,7 @@ const LINE = Color("cda97a")
 const SHADE = Color("111617e8")
 const LIFT = Color("070c10a0")
 
+var mobile := false
 var mode := 0
 var day := ""
 var hours := ""
@@ -170,6 +171,16 @@ func _tag():
 	var title:String = prompt.title
 	var meta:String = prompt.meta
 	var alert:String = prompt.alert
+	if mobile:
+		if not title and not alert: return
+		var copy := title+("   ·   "+meta if meta else "")
+		var w := minf(size.x-680.0,maxf(_width(copy,22,true),_width(alert,19))+44)
+		var h := 86 if alert and copy else 54
+		var r := Rect2((size.x-w)*0.5,size.y-h-52,w,h)
+		_panel(r,SHADE,10)
+		if copy: _text(copy,r.position.x+22,r.position.y+26,22,WHITE,true)
+		if alert: _text(alert,r.position.x+22,r.end.y-26,19,HONEY)
+		return
 	var actions:Array = prompt.actions
 	if not title and not alert and not actions:
 		if prep and mode!=2:

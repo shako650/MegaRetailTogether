@@ -254,7 +254,7 @@ func _navigation():
 		_b("Домой",497,643,158,37,go.bind(HOME),"00000000",INK,17,"Home")
 	else:
 		_box(508,664,136,5,"ffffffa8",3)
-	_b("Убрать    Tab",973,642,160,40,host._cmd.bind("ui","play"),"00000000",fg,16,"Close")
+	_b("Закрыть" if host.mobile else "Убрать    Tab",973,642,160,40,host._cmd.bind("ui","play"),"00000000",fg,16,"Close")
 
 func _end_button():
 	var prep:bool = model.s.phase=="prep" and not model.s.relax
@@ -813,7 +813,7 @@ func _supplies(tasks:Array):
 		_t(place+"   ·   %d шт." % task.units,386,y,420,70,17,MUTED)
 		var b := _b("Показать полку" if held else "Найти коробку",873,y+11,222,47,host._cmd.bind("locate",task),ACCENT,WHITE,17,"Supply%d" % i)
 		b.disabled = not held and not model.hand().is_empty()
-	_t("Возьмите коробку. Метка укажет место на полке. Снять метку — X.",38,572,839,49,17,MUTED)
+	_t("Возьмите коробку. Метка укажет место на полке." if host.mobile else "Возьмите коробку. Метка укажет место на полке. Снять метку — X.",38,572,839,49,17,MUTED)
 	_pages(tasks.size(),4,930)
 
 func _letter(i:int):

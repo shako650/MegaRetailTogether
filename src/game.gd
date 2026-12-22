@@ -30,7 +30,19 @@ var settings_path := "user://settings.cfg"
 var save_path := Store.FILE
 var mouse_lock := true
 
+var mobile := OS.has_feature("android") or "--touch" in OS.get_cmdline_user_args()
+var pad
+
 func _ready():
+	if mobile:
+		mouse_lock = false
+		prefs.quality = 0
+		ui.mobile = true
+		ui.hud.mobile = true
+		pad = preload("res://src/touch_controls.gd").new()
+		pad.action.connect(_touch_action)
+		pad.look.connect(_touch_look)
+		get_tree().quit_on_go_back = false
 	var config := ConfigFile.new()
 	if config.load(settings_path)==OK:
 		for key in prefs:
@@ -46,6 +58,10 @@ func _ready():
 	ui.preferences = prefs
 	add_child(ui)
 	ui.command.connect(_command)
+	if mobile:
+		ui.root.add_child(pad)
+		get_viewport().size_changed.connect(_adjust_mobile)
+		_adjust_mobile()
 	_avatar()
 	inventory.setup(eye,Store.Catalog.create())
 	crowd.products = inventory.products.meshes
@@ -54,6 +70,57 @@ func _ready():
 	_apply_settings()
 	_use_store(Store.new())
 	change("menu")
+
+func _adjust_mobile():
+	var window_size := get_window().size
+	if window_size.x<=0 or window_size.y<=0: return
+	if OS.has_feature("android"):
+		var safe := DisplayServer.get_display_safe_area()
+		var scale := get_viewport().get_visible_rect().size.x/float(window_size.x)
+		pad.inset = maxf(48.0,maxi(safe.position.x,window_size.x-safe.end.x)*scale+12)
+		pad.bottom = maxf(44.0,(window_size.y-safe.end.y)*scale+12)
+		pad._layout()
+	_mobile_quality()
+
+func _mobile_quality():
+	var q := int(prefs.quality)
+	Engine.max_fps = [30,45,60][q]
+	world.sun.shadow_enabled = q==2
+	get_viewport().msaa_3d = Viewport.MSAA_DISABLED
+	var height := maxf(1,get_window().size.y)
+	get_viewport().scaling_3d_scale = clampf([630.0,810.0,1080.0][q]/height,0.3,1.0)
+
+func _notification(what):
+	if not mobile or not is_node_ready(): return
+	if what==NOTIFICATION_WM_GO_BACK_REQUEST:
+		if ui.screen=="menu": get_tree().quit()
+		else: _back()
+	elif what==NOTIFICATION_APPLICATION_PAUSED:
+		pad.reset()
+		if ui.screen=="play": change("pause")
+		if ui.screen in ["pause","tablet"] or (ui.screen=="settings" and ui.last_screen=="pause"):
+			_save(true)
+	elif what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+		pad.reset()
+		if ui.screen=="play": change("pause")
+
+func _touch_look(delta:Vector2):
+	if ui.screen=="play":
+		_turn_view(-delta*(0.001+prefs.sense*0.00006))
+
+func _touch_action(op:String):
+	if ui.screen!="play": return
+	match op:
+		"tablet","pause": change(op)
+		"primary": _primary()
+		"drop": _drop()
+		"use": interact(true)
+		"pin": _key_action(KEY_F)
+		"move": _key_action(KEY_G)
+		"straighten": _key_action(KEY_R)
+		"jump": _key_action(KEY_SPACE)
+		"clear": _key_action(KEY_X)
+	if ui.screen=="play": _aim()
 
 func _avatar():
 	var capsule := CollisionShape3D.new()
@@ -130,6 +197,9 @@ func _save(auto:=false):
 
 func _apply_settings():
 	sounds.volume_db = linear_to_db(prefs.volume/100.0)
+	if mobile:
+		_mobile_quality()
+		return
 	world.sun.shadow_enabled = prefs.quality>0
 	get_viewport().msaa_3d = [Viewport.MSAA_DISABLED,Viewport.MSAA_2X,Viewport.MSAA_4X][prefs.quality]
 	get_viewport().scaling_3d_scale = 0.8 if prefs.quality==0 else 1.0
@@ -139,6 +209,10 @@ func change(next:String):
 	repeat_row = -1
 	ui.display(next)
 	var playing := next=="play"
+	if mobile:
+		pad.reset()
+		pad.visible = playing
+		if playing: pad.sync(ui.hud.prompt,not ui.locator.item.is_empty())
 	if playing:
 		eye.make_current()
 		ui.context({})
@@ -171,7 +245,7 @@ func _command(op:String,a:Variant=null,b:Variant=null):
 		"new":
 			_use_store(Store.new(a,b==true))
 			change("play")
-			if store.tutorial_step()=="": ui.show_notice("Tab   Планшет       F2   Вид интерфейса")
+			if store.tutorial_step()=="": ui.show_notice("Слева движение, справа обзор" if mobile else "Tab   Планшет       F2   Вид интерфейса")
 		"continue":
 			var saved := Store.new()
 			if saved.restore(save_path):
@@ -229,72 +303,90 @@ func _command(op:String,a:Variant=null,b:Variant=null):
 				elif ui.screen=="tablet":
 					ui.display("tablet")
 
+func _back():
+	match ui.screen:
+		"play": change("pause")
+		"tablet": ui.tablet.back()
+		"pause": change("play")
+		"settings": change(ui.last_screen)
+
+func _key_action(code:int):
+	match code:
+		KEY_F2:
+			_command("setting","hud",(int(prefs.hud)+1)%3)
+			ui.show_notice(ui.hud.NAMES[prefs.hud],1.2)
+		KEY_X:
+			ui.locator.clear()
+			ui.update_hud()
+		KEY_F:
+			_aim()
+			if target.get("type") in ["rack","pinned"] and not store.hand():
+				store.act("pin",target.id,L.row_of(target.slot))
+				_aim()
+		KEY_G:
+			if moving_site>=0:
+				moving_site = -1
+			elif not store.hand() and not pushing and store.s.phase=="prep":
+				_aim()
+				var id:int = target.get("id",-1)
+				if target.get("type") in ["rack","empty_rack","pinned"] and store.site_of(id) in L.MOVABLE:
+					moving_site = store.site_of(id)
+			_aim()
+		KEY_E: interact(true)
+		KEY_R:
+			_aim()
+			if not store.hand() and target.get("type")=="rack":
+				var r:int = target.id
+				if store.act("straighten",r,target.slot):
+					inventory.slide_row(store,r,target.slot)
+		KEY_SPACE:
+			if player.is_on_floor(): player.velocity.y = 5.65
+
+func _primary():
+	var was_box:bool = store.hand().get("box",false)
+	interact(false)
+	if was_box and target.get("type")=="rack" and store.hand().get("box",false):
+		repeat_row = L.row_of(target.slot)
+		repeat_rack = target.id
+		repeat_delay = 0.33
+
+func _drop():
+	moving_site = -1
+	repeat_row = -1
+	if store.s.mop_owner==Store.LOCAL: store.act("return_mop")
+	elif not store.hand().is_empty(): store.act("drop",_drop_position())
+
 func _input(event:InputEvent):
 	if not is_node_ready(): return
+	if mobile and ui.screen=="play":
+		if event is InputEventScreenTouch or event is InputEventScreenDrag:
+			pad.handle(event)
+			get_viewport().set_input_as_handled()
+			return
+		if event is InputEventMouse:
+			get_viewport().set_input_as_handled()
+			return
 	if event is InputEventKey and event.pressed and not event.echo:
 		var code:int = event.physical_keycode
 		if code==KEY_ESCAPE:
-			match ui.screen:
-				"play": change("pause")
-				"tablet": ui.tablet.back()
-				"pause": change("play")
-				"settings": change(ui.last_screen)
+			_back()
 			get_viewport().set_input_as_handled()
 		elif code==KEY_TAB and ui.screen in ["play","tablet"]:
 			change("play" if ui.screen=="tablet" else "tablet")
 			get_viewport().set_input_as_handled()
 		elif ui.screen=="play":
-			match code:
-				KEY_F2:
-					_command("setting","hud",(int(prefs.hud)+1)%3)
-					ui.show_notice(ui.hud.NAMES[prefs.hud],1.2)
-				KEY_X:
-					ui.locator.clear()
-					ui.update_hud()
-				KEY_F:
-					_aim()
-					if target.get("type") in ["rack","pinned"] and not store.hand():
-						store.act("pin",target.id,L.row_of(target.slot))
-						_aim()
-				KEY_G:
-					if moving_site>=0:
-						moving_site = -1
-					elif not store.hand() and not pushing and store.s.phase=="prep":
-						_aim()
-						var id:int = target.get("id",-1)
-						if target.get("type") in ["rack","empty_rack","pinned"] and store.site_of(id) in L.MOVABLE:
-							moving_site = store.site_of(id)
-					_aim()
-				KEY_E: interact(true)
-				KEY_R:
-					_aim()
-					if not store.hand() and target.get("type")=="rack":
-						var r:int = target.id
-						if store.act("straighten",r,target.slot):
-							inventory.slide_row(store,r,target.slot)
-				KEY_SPACE:
-					if player.is_on_floor(): player.velocity.y = 5.65
+			_key_action(code)
 	elif ui.screen=="play":
 		if event is InputEventMouseMotion:
 			if not mouse_lock or Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
 				var sensitivity:float = 0.00042+prefs.sense*0.000042
 				_turn_view(-event.screen_relative*sensitivity)
-		elif event is InputEventMouseButton and not event.pressed:
-			if event.button_index==MOUSE_BUTTON_LEFT: repeat_row = -1
-		elif event is InputEventMouseButton and event.pressed:
-			match event.button_index:
-				MOUSE_BUTTON_LEFT:
-					var was_box:bool = store.hand().get("box",false)
-					interact(false)
-					if was_box and target.get("type")=="rack" and store.hand().get("box",false):
-						repeat_row = L.row_of(target.slot)
-						repeat_rack = target.id
-						repeat_delay = 0.33
-				MOUSE_BUTTON_RIGHT:
-					moving_site = -1
-					repeat_row = -1
-					if store.s.mop_owner==Store.LOCAL: store.act("return_mop")
-					elif not store.hand().is_empty(): store.act("drop",_drop_position())
+		elif event is InputEventMouseButton:
+			if event.button_index==MOUSE_BUTTON_LEFT:
+				if event.pressed: _primary()
+				else: repeat_row = -1
+			elif event.pressed and event.button_index==MOUSE_BUTTON_RIGHT:
+				_drop()
 
 func _turn_view(delta:Vector2):
 	player.rotate_y(delta.x)
@@ -311,6 +403,9 @@ func _physics_process(dt:float):
 	var axes := Vector3(float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),0,
 		float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W))).normalized()
 	var speed := 7.1 if Input.is_physical_key_pressed(KEY_SHIFT) else 4.2
+	if mobile and not pad.axes.is_zero_approx():
+		axes = Vector3(pad.axes.x,0,pad.axes.y)
+		speed = 5.2
 	if pushing: speed = 3.25
 	var wish := player.basis*axes*speed
 	player.velocity.x = move_toward(player.velocity.x,wish.x,dt*34)
@@ -382,10 +477,12 @@ func _aim():
 		target = {"type":"move_grid","point":point,"ok":ok}
 		inventory.highlight(point+Vector3.UP*1.09,Vector3(2.84,2.18,0.95),0,not ok,true)
 		ui.context(target)
+		if mobile: pad.sync(ui.hud.prompt,not ui.locator.item.is_empty())
 		return
 	if pushing:
 		target = {"type":"pushing"}
 		ui.context(target)
+		if mobile: pad.sync(ui.hud.prompt,not ui.locator.item.is_empty())
 		return
 	var h:Dictionary = store.hand()
 	var from := eye.global_position
@@ -438,6 +535,7 @@ func _aim():
 				target = {"type":"till"}
 				inventory.highlight(L.COUNTER+Vector3(-0.12,1.125,0),Vector3(0.79,0.073,0.63))
 	ui.context(target)
+	if mobile: pad.sync(ui.hud.prompt,not ui.locator.item.is_empty())
 	if ui.locator.item: ui.locator.track(store,eye)
 
 func _rack_focus(id:int,hit:Vector3,h:Dictionary):
@@ -540,7 +638,8 @@ func interact(use:bool):
 func _repeat_place(dt:float):
 	if repeat_row<0: return
 	var h:Dictionary = store.hand()
-	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or not h.get("box",false) or target.get("type")!="rack" or target.id!=repeat_rack or L.row_of(target.slot)!=repeat_row:
+	var held:bool = pad.primary_down if mobile else Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	if not held or not h.get("box",false) or target.get("type")!="rack" or target.id!=repeat_rack or L.row_of(target.slot)!=repeat_row:
 		repeat_row = -1
 		return
 	if store.s.racks[repeat_rack].labels[repeat_row]!=h.items[0]:

@@ -1,0 +1,79 @@
+name: Android test
+on:
+  push:
+    branches: ['codex/ryabina-android*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      GODOT_VERSION: "4.7.2"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install official Godot and matching Android templates
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          tag="$GODOT_VERSION-stable"
+          base="https://github.com/godotengine/godot-builds/releases/download/$tag/Godot_v$tag"
+          curl -fsSL --retry 4 "${base}_linux.x86_64.zip" -o editor.zip
+          curl -fsSL --retry 4 "${base}_export_templates.tpz" -o templates.tpz
+          echo "9aa00f7a605200940bce3027a567b782f49bd8e940dd06ae9e987bd65aee1b1467edd56ed84fcdcbdd44354bf613bdbb4e5d2913e925850368e150c59ed54c65  editor.zip" | sha512sum -c -
+          echo "ca4d71c4d7b81dfc15d1a98baa07534aa95b03fdda78a0075b06672e1648d2e5f40980c9adc28d23e1b92e732ee7bf3461997aa804af74ec2fcd7a93ccb84079  templates.tpz" | sha512sum -c -
+          mkdir -p bin
+          unzip -q editor.zip -d bin
+          mv "bin/Godot_v${tag}_linux.x86_64" bin/godot
+          chmod +x bin/godot
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          dest="$HOME/.local/share/godot/export_templates/$GODOT_VERSION.stable"
+          mkdir -p "$dest"
+          unzip -jq templates.tpz 'templates/android_debug.apk' 'templates/android_release.apk' templates/version.txt -d "$dest"
+          bin/godot --version
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Configure SDK and temporary debug identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.1" "platforms;android-35" "platform-tools"
+          config="$HOME/.config/godot"
+          mkdir -p "$config"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/debug.keystore" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=Android Debug,O=Android,C=US"
+          cat > "$config/editor_settings-4.7.tres" <<END
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/debug_keystore = "$RUNNER_TEMP/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          END
+      - name: Check desktop and touch controls
+        run: bash tests/check.sh
+      - name: Build and verify ARM64 APK
+        run: bash build_android.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Ryabina-Android-test
+          path: build/android/
+          compression-level: 0
+          if-no-files-found: error
+      - name: Capture the touch interface
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+          xvfb-run -a -s "-screen 0 1800x900x24" godot --audio-driver Dummy --resolution 1600x720 --disable-vsync -s tests/touch.gd
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Touch-screens
+          path: build/visual/mobile-*.png
+          if-no-files-found: error
