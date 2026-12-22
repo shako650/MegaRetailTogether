@@ -71,7 +71,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y xvfb xauth libgl1-mesa-dri
-          xvfb-run -a -s "-screen 0 1800x900x24" godot --audio-driver Dummy --resolution 1600x720 --disable-vsync -s tests/touch.gd
+          xvfb-run -a -s "-screen 0 1800x900x24" godot --audio-driver Dummy --resolution 1440x810 --disable-vsync -s tests/touch.gd
       - uses: actions/upload-artifact@v4
         with:
           name: Touch-screens

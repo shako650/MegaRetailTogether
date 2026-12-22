@@ -85,10 +85,19 @@ func _run():
 	game.set_physics_process(false)
 	game._command("new",false)
 	game.ui.toast.hide()
+	game._aim()
+	await photo("store")
+	if DisplayServer.get_name()!="headless":
+		game.change("tablet")
+		if game.ui.tablet.slide: game.ui.tablet.slide.custom_step(1)
+		game.ui.tablet.go(game.ui.tablet.WEB)
+		await photo("suppliers")
+		game.change("play")
 	game._command("order","corn")
 	await physics_frame
 	var p:Vector3 = L.dock_point(11)
 	face(p+Vector3(1.59,0,0),p+Vector3.UP*0.23)
+	game.ui.toast.hide()
 	await photo("dock")
 	tap("primary")
 	check(game.store.hand().get("box",false),"взяли коробку")
@@ -113,15 +122,19 @@ func _run():
 	check(game.ui.screen=="play" and game.store.s.cash==964,"восстановление")
 	game._command("open")
 	var m = game.store
-	m.s.guests[900] = {"mode":"ready","cart":[{"sku":"corn","price":11},{"sku":"milk","price":12}],"scanned":0,"queue_wait":21.0}
+	m.s.guests[900] = {"id":900,"pos":L.queue_point(0),"style":7,"mode":"ready","cart":[{"sku":"corn","price":11},{"sku":"milk","price":12}],"scanned":0,"queue_wait":1.0}
 	m.s.queue.append(900)
 	game._sync()
-	face(Vector3(8.7,0,4.35),L.COUNTER+Vector3.UP)
+	for i in 12: game.crowd.advance(m,0.05)
+	game.ui.toast.hide()
+	face(Vector3(9.08,0,4.35),L.COUNTER+Vector3.UP*1.2)
 	var before:int = m.s.cash
 	await photo("checkout")
 	for i in 2:
 		tap("primary")
 		check(m.s.cash==before and m.front().scanned==i+1,"поштучная касса")
+	game.inventory.animate(0.35,0)
+	await photo("payment")
 	tap("primary")
 	check(m.s.cash==before+23,"оплата один раз")
 	DirAccess.remove_absolute(SAVE)
